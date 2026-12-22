@@ -8,26 +8,22 @@ Quest94 私有 Claude Code 插件市场，收录日常开发工作流 Skill。
 .claude-plugin/marketplace.json   市场清单
 plugins/
 ├── dev-workflow/                 日常开发工作流 Skill 合集
-│   ├── skills/code-review/
-│   ├── skills/git-commit-check/
-│   ├── skills/git-commit-message/
-│   ├── skills/git-commit-up/
-│   ├── skills/use-git-commit/
-│   └── skills/references/        共享规范引用文件
-├── cross-validation/             交叉验证功能开发工作流 Skill 合集
-│   ├── agents/cold-context-reviewer.md
 │   └── skills/
-│       ├── assumption-registry-build/
-│       └── use-cross-validation/
-└── docs-sync/                     文档同步 Skill 合集
-    ├── skills/claude-md-merge/    CLAUDE.md 内容合并器
-    │   └── fragments/             收录内容（人工维护）
-    │       ├── project/<相对路径>/CLAUDE.md
-    │       └── user/CLAUDE.md
-    └── skills/output-style-sync/ output-style 内容同步器
-        └── fragments/             收录内容（人工维护）
-            ├── project/<name>.md
-            └── user/<name>.md
+│       ├── code-review/          代码审查：定位真实缺陷与风险，不纠结风格
+│       ├── git-commit-check/     提交前只读审查：风险、敏感信息与潜在 bug
+│       ├── git-commit-message/   提交信息生成：Conventional Commits 文本
+│       ├── git-commit-up/        提交执行：git add + commit 落库与校验
+│       ├── use-git-commit/       提交流程总调度：串联审查、生成与执行
+│       └── references/           共享规范引用文件
+├── cross-validation/             交叉验证功能开发工作流 Skill 合集
+│   ├── agents/                   冷上下文 reviewer 代理
+│   └── skills/
+│       ├── assumption-registry-build/  假设登记表构建：隐性假设显式化
+│       └── use-cross-validation/       7 阶段交叉验证工作流
+└── docs-sync/                    文档同步 Skill 合集
+    └── skills/
+        ├── claude-md-merge/      CLAUDE.md 内容合并器（收录内容见 fragments/，人工维护）
+        └── output-style-sync/   output-style 内容同步器（收录内容见 fragments/，人工维护）
 ```
 
 ## 安装
