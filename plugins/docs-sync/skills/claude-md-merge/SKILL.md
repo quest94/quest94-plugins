@@ -2,10 +2,10 @@
 name: claude-md-merge
 description: CLAUDE.md 内容合并器。当用户要求把插件内收录的 CLAUDE.md 内容合并到项目各级或用户级 CLAUDE.md 时使用：收录内容作为补充并入目标文件，原内容优先级更高，冲突时保留原内容。收录内容由人工维护本 skill 的 fragments/ 目录，本 skill 只读不收录。
 when_to_use: 用户说"合并 CLAUDE.md"、"把收录的内容写进 CLAUDE.md"、"同步 CLAUDE.md"时触发；收录新内容由人工编辑 fragments/ 目录，不触发本 skill。
-argument-hint: [SCOPES=逗号分隔的作用域清单（可选，缺省全部）]
+argument-hint: [SCOPES=逗号分隔的 fragments 相对路径清单（可选，缺省触发选择流程）]
 context: new
 disable-model-invocation: true
-allowed-tools: Read Write Edit Bash(ls *) Bash(test -d *) Bash(cp *)
+allowed-tools: AskUserQuestion Read Write Edit Bash(ls *) Bash(test -d *) Bash(cp *)
 ---
 
 ## 角色
@@ -38,10 +38,18 @@ fragments/user/CLAUDE.md                 → ~/.claude/CLAUDE.md
 
 ### 第 1 步：扫描作用域
 
-- 在 `fragments/` 下查找所有名为 `CLAUDE.md` 的文件，得到作用域清单；
-- 传入 SCOPES 参数时，仅保留清单内作用域（按映射后的目标路径匹配），其余忽略；
-- 清单为空 → 返回「无收录内容，无需合并」，结束；
-- 对每个作用域判定目标目录是否存在，目录不存在的记入「跳过」。
+- 在 `fragments/` 下查找所有名为 `CLAUDE.md` 的文件，得到作用域清单（值为相对 `fragments/` 的路径，如 `user/CLAUDE.md`）；
+- 清单为空 → 返回「无收录内容，无需合并」，结束。
+
+### 第 1.5 步：选择作用域
+
+- **传入 SCOPES**（逗号分隔，相对 `fragments/` 的路径）→ 按三层规则过滤清单：
+  - **完整相对路径**：精确命中单个作用域（如 `project/packages/api/CLAUDE.md`）；
+  - **目录前缀**：命中该目录下全部作用域（如 `project` 匹配 `project/` 下所有 `CLAUDE.md`）；
+  - **裸文件名**：按文件名匹配，跨作用域命中多个时报歧义，向用户确认后再继续；
+  - 无任何命中 → 返回「SCOPES 未匹配到任何收录内容」，结束。
+- **未传 SCOPES** → 阻断流程，用 AskUserQuestion 列出全部作用域（label 为相对 `fragments/` 的路径），multiSelect 支持多选，并提供「全部」选项；用户选定前不得进入第 2 步。
+- 选定作用域后，对每个作用域判定目标目录是否存在，目录不存在的记入「跳过」。
 
 ### 第 2 步：预检与确认（硬性门禁）
 
