@@ -20,7 +20,10 @@ plugins/
 │       ├── assumption-registry-build/
 │       └── use-cross-validation/
 └── docs-sync/                     文档同步 Skill 合集
-    └── skills/claude-md-merge/    CLAUDE.md 内容合并器（收录内容人工维护于 fragments/）
+    └── skills/claude-md-merge/    CLAUDE.md 内容合并器
+        └── fragments/             收录内容（人工维护）
+            ├── project/<相对路径>/CLAUDE.md
+            └── user/CLAUDE.md
 ```
 
 ## 安装
