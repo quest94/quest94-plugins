@@ -1,0 +1,20 @@
+{
+    "name": "quest94-plugins",
+    "owner": {
+        "name": "quest94",
+        "email": "quest94@163.com"
+    },
+    "description": "Quest94 私有插件市场",
+    "plugins": [
+        {
+            "name": "dev-workflow",
+            "source": "./plugins/dev-workflow",
+            "description": "日常开发工作流 Skill 合集"
+        },
+        {
+            "name": "cross-validation",
+            "source": "./plugins/cross-validation",
+            "description": "Cross-verified Feature Development （交叉验证功能开发）工作流 Skill 合集"
+        }
+    ]
+}
