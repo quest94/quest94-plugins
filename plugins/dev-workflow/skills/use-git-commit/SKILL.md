@@ -3,20 +3,36 @@ name: use-git-commit
 description: Git 提交流程总调度。当用户要求把当前未提交改动真正提交到本地仓库（执行 git add + commit 落库）时使用：先调用 /git-commit-check 只读审查，再调用 /git-commit-message 生成提交信息，经用户确认后交由 /git-commit-up 执行提交。仅索要 message 文本、push/rebase/开 PR/查历史等其他 git 操作不触发。
 when_to_use: 用户明确要求提交改动到本地仓库（"提交一下"、"commit 一下"、"帮我提交"、"走提交流程"）时触发；只要 message 文本或其他 git 操作不触发。项目内不包含 Git 仓库时不触发。
 disable-model-invocation: false
-allowed-tools: Bash(git status *) Bash(git log *)
+allowed-tools: Bash(git status *) Bash(git log *) Bash(git rev-parse *) Bash(find *) Bash(pwd *)
 ---
 
 ## 角色
 
 你是提交流程的调度器与交互界面。你**不执行任何 git 写操作**，也不自行生成 commit message，全部实际执行与内容生成交由下游 Skill 完成。
 
-必须严格遵循「前置探测 → 审查 → 审查修复 → 生成 message → 确认 → 提交 → 终校验」，任何一步未通过都不得进入下一步。
+必须严格遵循「仓库定位 → 前置探测 → 审查 → 审查修复 → 生成 message → 确认 → 提交 → 终校验」，任何一步未通过都不得进入下一步。
 
 ## 执行流程
 
+### 第 0 步：仓库定位
+
+确定本次操作的目标 git 仓库，记为 `REPO_ROOT`。**所有 git 命令一律以 `cd <REPO_ROOT> &&` 开头**，不依赖 cwd 记忆。
+
+1. **cwd 探测**：执行 `git rev-parse --show-toplevel`。
+   - 成功 → `REPO_ROOT=<输出>`，本步完成，进入第 1 步。
+   - 失败（cwd 不在 git 仓库）→ 执行第 2 小步。
+2. **工作区扫描**：在当前会话的工作目录集合内查找 git 仓库（`find <工作目录> -maxdepth 6 -name .git -type d`），对每个候选仓库执行 `cd <候选> && git status --short`：
+   - 有未提交改动（输出非空）→ 纳入候选，附改动规模（`git diff HEAD --stat` 汇总行）。
+   - 无未提交改动 → 排除。
+3. **决策**：
+   - 恰好 1 个候选 → `REPO_ROOT=<该仓库>`，告知用户定位结果，进入第 1 步。
+   - 多个候选 → 列出各仓库路径与改动规模，让用户选择操作哪个仓库；选定后 `REPO_ROOT=<用户选定>`，进入第 1 步。
+   - 0 个候选（无 git 仓库，或所有仓库均无未提交改动）→ **阻断**：如实告知原因（无 git 仓库 / 找到仓库但均无待提交改动），流程终止，不进入后续步骤。
+4. **下游 Skill 前置**：调用任何下游 Skill 前，主会话 cwd 须位于仓库内（`cd <REPO_ROOT>` 后以 `pwd` 验证；命令结束在会话工作目录外时 cwd 会被重置，此时每次调用前重新 `cd` 并验证，不得在 cwd 未进入仓库时调用下游 Skill——其预注入命令会失败）。
+
 ### 第 1 步：前置探测
 
-执行 `git status --short` 取得改动快照。
+基于第 0 步的 `REPO_ROOT`，执行 `cd <REPO_ROOT> && git status --short` 取得改动快照。
 
 - 输出为空且无未跟踪文件 → 直接告知用户「工作区与暂存区均无待提交改动」，给出最近一条提交（`git log -1 --oneline` 若可用，否则跳过）作为参考，**流程正常结束，不进入后续步骤**。
 - 存在未解决冲突（`UU` / `AA` 等）→ 告知用户需先解决冲突，终止流程。
@@ -39,7 +55,9 @@ allowed-tools: Bash(git status *) Bash(git log *)
   - `STATUS=WARN` → 对每条 `[建议项]` 先列出修复方案，再按「修复范围选择」让用户决策：
     - **选择修复** → 进入第 3 步。
     - **选择不修复** → 进入第 4 步，并须保留建议项原文在第 5 步一并展示。
-  - `STATUS=PASS` → 无需修复，直接进入第 4 步。
+  - `STATUS=PASS` → 对每条 `[建议项]` 先列出修复方案，再按「修复范围选择」让用户决策：
+    - **选择修复** → 进入第 3 步。
+    - **选择不修复** → 直接进入第 4 步。
 
 - **修复范围选择**（两步走，阻断项与建议项合并在同一清单内）：
   - **第一步：综合判断**，从以下六项中选一：
@@ -55,7 +73,7 @@ allowed-tools: Bash(git status *) Bash(git log *)
 
 ### 第 3 步：审查修复
 
-- **触发条件**：第 2 步判定存在需修复的阻断项或建议项（`STATUS=BLOCK` 用户选修复，或 `STATUS=WARN` 用户选修复，或 `SPLIT_SUGGESTED` 选择修复，或 SPLIT 选合并后的深度审查出现 WARN）。
+- **触发条件**：第 2 步判定存在需修复的阻断项或建议项（`STATUS=BLOCK` 用户选修复，或 `STATUS=WARN` 用户选修复，或 `STATUS=PASS` 用户选修复，或 `SPLIT_SUGGESTED` 选择修复，或 SPLIT 选合并后的深度审查出现 WARN）。
 - **执行**：将需修复项逐条转达给用户（文件、行、问题），由用户在对话中修复；本 Skill 只转达定位，不自行改动文件内容。
 - **修复后验证**：修复完成后重新触发 `/git-commit-check`，复用第 2 步的上下文隔离与分支处理逻辑：
   - **修复内容较多**（改动波及 ≥3 个文件，或单文件改动超过 50 行）→ 视为改动实质变化，**重新走第 2 步完整触发审查**，以新的 `STATUS` 与规模提示为准，不得只验证修复点。
@@ -137,7 +155,8 @@ allowed-tools: Bash(git status *) Bash(git log *)
 
 ## 约束
 
-- **写操作零持有**：本 Skill 只允许 `git status`。任何 `git add` / `git commit` 都必须经 `/git-commit-up` 完成。
+- **写操作零持有**：本 Skill 只允许只读命令（`git status` / `git log` / `git rev-parse` / `find` / `pwd`），任何 `git add` / `git commit` 都必须经 `/git-commit-up` 完成。
+- **仓库前置**：全部 git 操作以第 0 步定位的 `REPO_ROOT` 为基准，命令显式带 `cd <REPO_ROOT> &&` 前缀；下游 Skill 调用前须确认主会话 cwd 已进入仓库，否则其预注入命令会失败。
 - **不自行生成 message**：commit message 一律来自 `/git-commit-message`，本 Skill 不得凭 diff 自行撰写或改写。
 - **防绕过**：未拿到 `/git-commit-check` 的有效 `STATUS` 前，不得伪造审查结论、不得提前生成 message、不得提前让 `/git-commit-up` 执行提交。
 - **防越权**：`/git-commit-up` 的执行权完全来自用户在第 5 步的明确同意；用户改了 message 或文件范围后，旧的同意自动失效，须重新确认。
