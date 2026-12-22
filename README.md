@@ -22,8 +22,9 @@ plugins/
 │       └── use-cross-validation/       7 阶段交叉验证工作流
 └── docs-sync/                    文档同步 Skill 合集
     └── skills/
-        ├── claude-md-merge/      CLAUDE.md 内容合并器（收录内容见 fragments/，人工维护）
-        └── output-style-sync/   output-style 内容同步器（收录内容见 fragments/，人工维护）
+        ├── claude-md-merge/       CLAUDE.md 内容合并器（收录内容见 fragments/，人工维护）
+        ├── output-style-sync/    output-style 内容同步器（收录内容见 fragments/，人工维护）
+        └── statusline-sync/     statusline 脚本同步器（收录内容见 fragments/，人工维护）
 ```
 
 ## 安装
@@ -69,6 +70,17 @@ Cross-verified Feature Development（交叉验证功能开发）工作流 Skill 
 - 仅用户手动调用（`disable-model-invocation: true`），模型不自动触发。
 
 收录流程：人工在 `fragments/` 下新增或编辑文件后，执行 `/docs-sync:output-style-sync` 完成同步。
+
+收录各级 statusline 脚本集合（人工维护于 `skills/statusline-sync/fragments/` 目录），按作用域同步：
+
+- `fragments/project/` → `<项目根>/.claude/statusline/`（入口脚本固定 `index.sh` + `lib/` 等模块结构原样保留）；
+- `fragments/user/` → `~/.claude/statusline/`；
+- 目标文件不存在则写入，内容不一致按「原内容优先、收录补充」综合合并，覆盖前备份；
+- 同步后接线 settings.json：未配置 `statusLine` 字段则写入（type 为 command，command 指向 index.sh）；已配置则把收录 index.sh 内容合并进 command 指向的脚本，type 非 command 时阻断；
+- 接线后用样例 stdin JSON 实际执行验证，验证失败回滚并报告；
+- 仅用户手动调用（`disable-model-invocation: true`），模型不自动触发。
+
+收录流程：人工在 `fragments/` 下新增或编辑文件后，执行 `/docs-sync:statusline-sync` 完成同步。
 
 ## 维护约定
 
