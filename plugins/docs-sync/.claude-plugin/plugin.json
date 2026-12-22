@@ -1,0 +1,8 @@
+{
+    "name": "docs-sync",
+    "description": "文档同步 Skill 合集：收录各级 CLAUDE.md 内容并按作用域合并到目标仓库",
+    "author": {
+        "name": "quest94",
+        "email": "quest94@163.com"
+    }
+}

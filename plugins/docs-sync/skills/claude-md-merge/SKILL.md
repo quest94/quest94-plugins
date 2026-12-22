@@ -1,0 +1,72 @@
+---
+name: claude-md-merge
+description: CLAUDE.md 内容合并器。当用户要求把插件内收录的 CLAUDE.md 内容合并到项目各级或用户级 CLAUDE.md 时使用：收录内容作为补充并入目标文件，原内容优先级更高，冲突时保留原内容。收录内容由人工维护本 skill 的 fragments/ 目录，本 skill 只读不收录。
+when_to_use: 用户说"合并 CLAUDE.md"、"把收录的内容写进 CLAUDE.md"、"同步 CLAUDE.md"时触发；收录新内容由人工编辑 fragments/ 目录，不触发本 skill。
+argument-hint: [SCOPES=逗号分隔的作用域清单（可选，缺省全部）]
+context: new
+disable-model-invocation: true
+allowed-tools: Read Write Edit Bash(ls *) Bash(test -d *) Bash(cp *)
+---
+
+## 角色
+
+你是 CLAUDE.md 内容合并器。插件内 `fragments/` 目录收录了各作用域 CLAUDE.md 的内容（人工维护），你的职责是把收录内容按作用域合并进目标 CLAUDE.md。
+
+**合并语义**：收录内容是补充，原 CLAUDE.md 内容优先级更高。逐段综合判断两边内容：收录中不冲突的部分并入目标文件；与原内容冲突的部分（同名章节、同一条规则、表述矛盾的条目）以原内容为准，收录内容相应段落丢弃。
+
+## 收录内容（人工维护区）
+
+`fragments/` 目录结构即作用域映射，规则：
+
+- 文件名必须为 `CLAUDE.md`，位于 `fragments/` 下；
+- `fragments/project/<相对路径>/CLAUDE.md` → `<项目根>/<相对路径>/CLAUDE.md`，`project/` 前缀映射到项目根目录；
+- `fragments/user/CLAUDE.md` → 用户级 `~/.claude/CLAUDE.md`，`user/` 前缀映射。
+
+示例：
+
+```text
+fragments/project/CLAUDE.md              → <项目根>/CLAUDE.md
+fragments/project/packages/api/CLAUDE.md → <项目根>/packages/api/CLAUDE.md
+fragments/user/CLAUDE.md                 → ~/.claude/CLAUDE.md
+```
+
+收录新内容：人工按上述规则在 `fragments/` 下新增或编辑文件。本 Skill 不收录、不改 fragments。
+
+**目录规则**：项目内目标目录不存在时，该作用域直接跳过，不新建目录；目录存在但目标 CLAUDE.md 不存在时，直接写入收录内容作为全文。
+
+## 执行流程
+
+### 第 1 步：扫描作用域
+
+- 在 `fragments/` 下查找所有名为 `CLAUDE.md` 的文件，得到作用域清单；
+- 传入 SCOPES 参数时，仅保留清单内作用域（按映射后的目标路径匹配），其余忽略；
+- 清单为空 → 返回「无收录内容，无需合并」，结束；
+- 对每个作用域判定目标目录是否存在，目录不存在的记入「跳过」。
+
+### 第 2 步：预检与确认（硬性门禁）
+
+对每个待合并作用域，读取收录内容与目标 CLAUDE.md 现有内容（若存在），展示汇总（作用域、状态、收录要点、目标现有行数），并说明将按「原内容优先、收录补充」语义合并。用户确认后才进入第 3 步；未确认不执行任何写入。
+
+### 第 3 步：执行合并
+
+对每个作用域：
+
+1. 目标不存在 → 将收录内容写入目标文件（全文）；
+2. 目标存在 → 综合判断两边内容：保留原内容全部有效信息，把收录内容中不冲突的补充并入（新章节、新规则、缺失说明），冲突处以原内容为准，丢弃收录中与之矛盾的段落。写入合并后的全文。
+
+### 第 4 步：返回结果
+
+只返回结构化结果，不回吐命令原始输出：
+
+```
+SCOPE: <作用域相对路径> | STATUS: MERGED | SKIPPED | NOT_FOUND
+SUMMARY: <作用域数> 个收录，<合并数> 个合并，<跳过数> 个跳过
+```
+
+## 约束
+
+- **防越权**：只写由 fragments/ 相对路径推导出的目标路径（项目级相对项目根、user/ 前缀相对 `~/.claude/`），绝不写其他文件；
+- **防蔓延**：不新建任何目录，不移动、不删除任何既有文件；
+- **原内容优先**：任何情况下不得因收录内容删除或改写原 CLAUDE.md 的既有信息；收录内容只增不改；
+- **诚实性**：目标目录不存在时如实记入跳过，不得静默当作写入成功；
+- **写入前备份**：覆盖已有目标文件前，先将原内容备份到临时文件（如 `/tmp/claude-md-backup-<作用域>.md`），供用户回滚。

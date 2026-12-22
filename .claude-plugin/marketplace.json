@@ -15,6 +15,11 @@
             "name": "cross-validation",
             "source": "./plugins/cross-validation",
             "description": "Cross-verified Feature Development （交叉验证功能开发）工作流 Skill 合集"
+        },
+        {
+            "name": "docs-sync",
+            "source": "./plugins/docs-sync",
+            "description": "文档同步 Skill 合集：收录各级 CLAUDE.md 内容并按作用域合并到目标仓库"
         }
     ]
 }
