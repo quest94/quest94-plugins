@@ -1,7 +1,6 @@
 {
     "name": "cross-validation",
     "description": "Cross-verified Feature Development workflow skill collection (交叉验证功能开发)",
-    "version": "1.0.0",
     "author": {
         "name": "quest94",
         "email": "quest94@163.com"
