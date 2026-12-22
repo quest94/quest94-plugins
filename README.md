@@ -50,23 +50,23 @@ Cross-verified Feature Development（交叉验证功能开发）工作流 Skill 
 
 ### docs-sync
 
-文档同步 Skill 合集。收录各级 CLAUDE.md 内容（人工维护于 `fragments/` 目录），按作用域合并到目标仓库：
+文档同步 Skill 合集。收录各级 CLAUDE.md 内容（人工维护于 `fragments/` 目录），按作用域同步到目标仓库：
 
 - `fragments/project/<相对路径>/CLAUDE.md` → 项目根下对应路径；
 - `fragments/user/CLAUDE.md` → `~/.claude/CLAUDE.md`；
-- 原内容优先级更高，收录内容作为补充，冲突保留原内容；
+- 目标不存在则写入全文，一致则跳过，不一致自动综合合并（无冲突差异两边都保留），仅冲突部分两步询问由用户选择（全部以收录覆盖冲突 / 逐项选择）；
 - 目标目录不存在时跳过，不新建目录；
 - 仅用户手动调用（`disable-model-invocation: true`），模型不自动触发。
 
-收录流程：人工在 `fragments/` 下新增或编辑文件后，执行 `/docs-sync:claude-md-merge` 完成合并。
+收录流程：人工在 `fragments/` 下新增或编辑文件后，执行 `/docs-sync:claude-md-merge` 完成同步。
 
 ### docs-sync 的 output-style 同步
 
-收录各级 output-style 文件（人工维护于 `skills/output-style-sync/fragments/` 目录），按作用域合并：
+收录各级 output-style 文件（人工维护于 `skills/output-style-sync/fragments/` 目录），按作用域同步：
 
 - `fragments/project/<name>.md` → `<项目根>/.claude/output-styles/<name>.md`；
 - `fragments/user/<name>.md` → `~/.claude/output-styles/<name>.md`；
-- 原内容优先级更高，收录内容作为补充，冲突保留原内容；
+- 目标不存在则写入全文，一致则跳过，不一致自动综合合并（无冲突差异两边都保留），仅冲突部分两步询问由用户选择（全部以收录覆盖冲突 / 逐项选择）；
 - 仅用户手动调用（`disable-model-invocation: true`），模型不自动触发。
 
 收录流程：人工在 `fragments/` 下新增或编辑文件后，执行 `/docs-sync:output-style-sync` 完成同步。
@@ -75,8 +75,8 @@ Cross-verified Feature Development（交叉验证功能开发）工作流 Skill 
 
 - `fragments/project/` → `<项目根>/.claude/statusline/`（入口脚本固定 `index.sh` + `lib/` 等模块结构原样保留）；
 - `fragments/user/` → `~/.claude/statusline/`；
-- 目标文件不存在则写入，内容不一致按「原内容优先、收录补充」综合合并，覆盖前备份；
-- 同步后接线 settings.json：未配置 `statusLine` 字段则写入（type 为 command，command 指向 index.sh）；已配置则把收录 index.sh 内容合并进 command 指向的脚本，type 非 command 时阻断；
+- 目标文件不存在则写入，一致则跳过，不一致自动综合合并（无冲突差异两边都保留），仅冲突部分两步询问由用户选择（全部以收录覆盖冲突 / 逐项选择），覆盖前备份；
+- 同步后接线 settings.json：未配置 `statusLine` 字段则写入（type 为 command，command 指向 index.sh）；已配置则与收录 index.sh 同样按合并/冲突语义处理，type 非 command 时阻断；
 - 接线后用样例 stdin JSON 实际执行验证，验证失败回滚并报告；
 - 仅用户手动调用（`disable-model-invocation: true`），模型不自动触发。
 
