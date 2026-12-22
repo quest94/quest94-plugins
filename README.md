@@ -44,5 +44,6 @@ Cross-verified Feature Development（交叉验证功能开发）工作流 Skill 
 
 ## 维护约定
 
+- 不维护显式版本号：以 git commit 为版本事实来源，仓库内不写 `version` 字段；每次 commit 即一个版本，`git log` 即版本历史。
 - Skill 改动后需执行 `claude plugin marketplace update quest94-plugins` 才生效。
 - 提交信息遵循 Conventional Commits 1.0.0，破坏性变更必须标记并写清迁移方案。
