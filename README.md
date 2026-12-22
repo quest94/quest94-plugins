@@ -20,10 +20,14 @@ plugins/
 │       ├── assumption-registry-build/
 │       └── use-cross-validation/
 └── docs-sync/                     文档同步 Skill 合集
-    └── skills/claude-md-merge/    CLAUDE.md 内容合并器
+    ├── skills/claude-md-merge/    CLAUDE.md 内容合并器
+    │   └── fragments/             收录内容（人工维护）
+    │       ├── project/<相对路径>/CLAUDE.md
+    │       └── user/CLAUDE.md
+    └── skills/output-style-sync/ output-style 内容同步器
         └── fragments/             收录内容（人工维护）
-            ├── project/<相对路径>/CLAUDE.md
-            └── user/CLAUDE.md
+            ├── project/<name>.md
+            └── user/<name>.md
 ```
 
 ## 安装
@@ -58,6 +62,17 @@ Cross-verified Feature Development（交叉验证功能开发）工作流 Skill 
 - 仅用户手动调用（`disable-model-invocation: true`），模型不自动触发。
 
 收录流程：人工在 `fragments/` 下新增或编辑文件后，执行 `/docs-sync:claude-md-merge` 完成合并。
+
+### docs-sync 的 output-style 同步
+
+收录各级 output-style 文件（人工维护于 `skills/output-style-sync/fragments/` 目录），按作用域合并：
+
+- `fragments/project/<name>.md` → `<项目根>/.claude/output-styles/<name>.md`；
+- `fragments/user/<name>.md` → `~/.claude/output-styles/<name>.md`；
+- 原内容优先级更高，收录内容作为补充，冲突保留原内容；
+- 仅用户手动调用（`disable-model-invocation: true`），模型不自动触发。
+
+收录流程：人工在 `fragments/` 下新增或编辑文件后，执行 `/docs-sync:output-style-sync` 完成同步。
 
 ## 维护约定
 
