@@ -14,11 +14,11 @@ plugins/
 │   ├── skills/git-commit-up/
 │   ├── skills/use-git-commit/
 │   └── skills/references/        共享规范引用文件
-└── cross-validation/             交叉验证功能开发工作流 Skill 合集
-    ├── agents/cold-context-reviewer.md
-    └── skills/
-        ├── assumption-registry-build/
-        └── use-cross-validation/
+├── cross-validation/             交叉验证功能开发工作流 Skill 合集
+│   ├── agents/cold-context-reviewer.md
+│   └── skills/
+│       ├── assumption-registry-build/
+│       └── use-cross-validation/
 └── docs-sync/                     文档同步 Skill 合集
     └── skills/claude-md-merge/    CLAUDE.md 内容合并器（收录内容人工维护于 fragments/）
 ```
@@ -43,6 +43,18 @@ Skill 细节以各 `SKILL.md` 为准；提交信息生成与执行遵循 [Conven
 ### cross-validation
 
 Cross-verified Feature Development（交叉验证功能开发）工作流 Skill 合集：先建立假设登记表，再由冷上下文 reviewer 交叉验证。
+
+### docs-sync
+
+文档同步 Skill 合集。收录各级 CLAUDE.md 内容（人工维护于 `fragments/` 目录），按作用域合并到目标仓库：
+
+- `fragments/project/<相对路径>/CLAUDE.md` → 项目根下对应路径；
+- `fragments/user/CLAUDE.md` → `~/.claude/CLAUDE.md`；
+- 原内容优先级更高，收录内容作为补充，冲突保留原内容；
+- 目标目录不存在时跳过，不新建目录；
+- 仅用户手动调用（`disable-model-invocation: true`），模型不自动触发。
+
+收录流程：人工在 `fragments/` 下新增或编辑文件后，执行 `/docs-sync:claude-md-merge` 完成合并。
 
 ## 维护约定
 
