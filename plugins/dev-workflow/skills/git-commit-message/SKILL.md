@@ -2,7 +2,7 @@
 name: git-commit-message
 description: Git 提交信息生成器。当用户索要提交信息本身时使用：只读分析变更并输出 message，不执行提交。查提交历史、写 PR 描述等不触发。根据当前未提交的 diff 生成符合 Conventional Commit 规范的 commit message 文本。
 when_to_use: 用户索要 commit message 文本（"帮我写 commit message"、"提交信息怎么写"、"commit -m 写什么"）时触发；查历史、写 PR 描述不触发。项目内不包含 Git 仓库时不触发。
-argument-hint: [FILES=逗号分隔文件清单]
+argument-hint: [REPO_ROOT=仓库根目录] [FILES=逗号分隔文件清单] [MERGE=1]
 context: fork
 disable-model-invocation: false
 allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Read
@@ -25,27 +25,22 @@ allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Read
 
 | 参数 | 必填 | 说明 |
 | --- | --- | --- |
+| REPO_ROOT | 否 | 目标 git 仓库根目录。传入时所有 git 命令以 `cd <REPO_ROOT> &&` 开头（会话 cwd 不在仓库内时必须传） |
 | FILES | 否 | 逗号分隔的文件清单（用户已确认的最终文件集合）。传入时分析范围收敛到清单内文件 |
-
-### 预注入内容（由框架预注入）
-
-未传 FILES 时按预注入的全量状态与 diff 审查，传入 FILES 时则无用。
-
-#### 当前状态
-
-!`git status`
-
-#### 当前改动
-
-!`git diff HEAD`
+| MERGE | 否 | 传入时跳过第 2 步拆分判断，直接按 MERGE 合成规则生成单条 message |
 
 ## 生成流程
 
+**传入 `MERGE` 时：第 2 步整体跳过，直接按第 3 步 MERGE 合成规则生成单条 message；分析范围仍按 `FILES` 收敛（未传 `FILES` 时分析全部改动），仅跳过拆分判断。**
+
 **范围规则**：传入 FILES 时，后续各步的分析范围收敛到清单内文件的 diff；未传时分析全部改动。第 1～3 步均据此执行，不再重复说明。
 
-### 第 1 步：分析改动
+### 第 1 步：分析改动（自执行）
 
-分析 `git diff HEAD` 和 `git status` 的输出，理解本次改动的核心目的。
+- 传入 `FILES` 时：执行 `git status` 与 `git diff HEAD -- <清单内文件>`，只取清单内文件的 diff。`FILES` 为逗号分隔字符串：按逗号切分为多个路径参数（路径可能含空格，切分后保留原样；路径含逗号的极端情况不成立，无需额外转义）一次性传入，一条命令取全部清单内文件的 diff，不逐文件执行。
+- 未传 `FILES` 时：执行 `git status` 与 `git diff HEAD`，取全量 diff。
+
+基于执行结果理解本次改动的核心目的：
 
 - 识别改动的类型（新功能、修复、重构等）。
 - 识别受影响的模块或范围（scope）。
@@ -53,21 +48,33 @@ allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Read
 
 ### 第 2 步：判断是否需要拆分提交
 
-**拆分校验不跳过**：传入 FILES 时，范围收敛到清单内文件，但分组方式不受 FILES 约束——增删文件后剩余文件如何分组仍可能变化，照常执行本步拆分判断。
+**拆分原则**（2.1 / 2.2 共用）：一条 commit 只承载一个目的；每个 commit 必须独立可编译、通过现有测试，不得把存在编译依赖或测试耦合的文件拆入不同 commit；存在先后依赖的标注提交顺序；纯文档、纯测试、纯构建配置尽量独立成 commit；拆分后 commit 数 > 4 时，压缩同目的的小改动，避免碎片化。
 
-一次改动跨多个不相关目的（多个 feat / fix / chore 混在一起）时，需要拆分。拆分按目的而非文件归类，遵循：
+#### 2.1 规模门禁
 
-- 一条 commit 只承载一个目的；
-- 每个 commit 必须独立可编译、通过现有测试，不得把存在编译依赖或测试耦合的文件拆入不同 commit；
-- 存在先后依赖的标注提交顺序；
-- 纯文档、纯测试、纯构建配置尽量独立成 commit；
-- 拆分后 commit 数 > 4 时，压缩同目的的小改动，避免碎片化。
+仅未传 `FILES` 时执行（传 `FILES` 时范围已是分组，跳过本小节）。执行 `git diff HEAD --stat` 取改动规模汇总（文件数 / 增删行数，变更行总数 = 新增行 + 删除行）。
 
-需要拆分时，本 Skill 只输出 `[拆分建议]`，**不输出** `[Commit Message]`，等用户在主流程决策拆分或合并；不需要拆分时直接进入第 3 步。
+变更文件 > 15，或变更行总数 > 500，即判定「改动过大」：**跳过 2.2，直接输出 `[拆分建议]`**（按上述拆分原则分组），**不输出** `[Commit Message]`，等用户在主流程决策拆分或合并，本步结束。
+
+#### 2.2 内容门禁
+
+规模正常或传 `FILES` 时执行。传入 `FILES` 时分析范围收敛到清单内文件（第 1 步），但不承诺分组结果——清单内文件若仍构成多个不相关目的，照常执行本小节拆分判断，照常输出拆分方案。
+
+一次改动跨多个不相关目的（多个 feat / fix / chore 混在一起）时，需要拆分，拆分按上述原则执行。
+
+需要拆分时，本 Skill 只输出 `[拆分建议]`（分组方案，不含 commit message），**不输出** `[Commit Message]`，等用户在主流程决策拆分或合并；不需要拆分时直接进入第 3 步。
 
 ### 第 3 步：生成 Commit Message
 
-需要拆分时，本步的产物就是 `[拆分建议]` 中的 COMMITS 列表，逐条生成后不再另行撰写；不需要拆分时，单条按下列格式生成。
+需要拆分时，本步的产物就是 `[拆分建议]` 的分组方案（各组目的、理由与文件归属），**不生成任何 commit message**——最终 message 由主流程按组触发本 Skill 时逐条生成；不需要拆分时（或传入 `MERGE` 时），单条按下列格式生成。
+
+#### MERGE 合成规则
+
+传入 `MERGE` 时，把传入范围合成一条 message：
+
+- subject 取该范围改动占比最大 / 最核心的目的；
+- 其余各目的逐条并入 body，一段一个目的，不写「改了哪个文件」；
+- 不拆分、不输出 `[拆分建议]`，只输出 `[Commit Message]`。
 
 生成符合 Conventional Commits 1.0.0 规范的 commit message。规范原文见：[references/conventional-commits-1.0.0.md](../../references/conventional-commits-1.0.0.md)（约定式提交 1.0.0）。
 
@@ -116,16 +123,20 @@ feat(auth): 新增了 JWT 认证中间件
 ```text
 [拆分建议]
 COMMITS:
-1. <commit message 原文>
+1. <该组的 commit 目的，一句话>
+   reason: <分组理由：为什么这组文件构成一个独立可提交的改动>
    files: <变更文件列表，逗号分隔>
 
-2. <commit message 原文>
+2. <该组的 commit 目的，一句话>
+   reason: <分组理由>
    files: <变更文件列表，逗号分隔>
 ```
 
-条目之间空一行。`COMMITS:` 后按编号递增；每条的 message 独占一行且只写 subject（拆分 commit 均为小颗粒单目的改动，不写 body），`files:` 前缀行紧跟其后（缩进三个空格），文件多时长列表不挤压 message，机器解析以条目间空行与编号行为边界，按 `files:` 前缀切分。文件路径可能含空格，故用逗号分隔而非空格；路径含逗号的极端情况不成立，无需额外转义。
+条目之间空一行。`COMMITS:` 后按编号递增；每条的 `reason:` 与 `files:` 前缀行紧跟目的行（缩进三个空格），文件多时长列表不挤压目的，机器解析以条目间空行与编号行为边界，按 `files:` 前缀切分。`files:` 行逐项标注暂存状态（已暂存 / 未暂存 / 未跟踪，来自第 1 步 `git status` 执行结果）。文件路径可能含空格，故用逗号分隔而非空格；路径含逗号的极端情况不成立，无需额外转义。
 
-COMMITS 列表的条目数、文件归属顺序按第 2 步拆分原则产出，主流程将机械解析并分批次提交。
+**本段不含 commit message**：目的行只是分组标签，不是 message 文本；主流程按组触发本 Skill 时才逐条生成 message。
+
+COMMITS 列表的条目数、文件归属、分组理由按第 2 步拆分原则产出，主流程将机械解析并分批次提交。
 
 ## 约束
 

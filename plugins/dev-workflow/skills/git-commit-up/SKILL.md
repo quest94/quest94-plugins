@@ -2,7 +2,7 @@
 name: git-commit-up
 description: Git 提交执行器；获得授权后按传入的文件清单执行 git add，再执行 commit 并完成提交后校验，返回单行执行结果。执行 Git 写操作。
 when_to_use: 用户要求执行提交写操作（如"直接提交"、"执行这条 commit"）时使用；push、rebase、查历史等其他 git 操作不触发。项目内不包含 Git 仓库时不触发。
-argument-hint: MESSAGE=提交信息原文 [FILES=逗号分隔文件清单]
+argument-hint: [REPO_ROOT=仓库根目录] MESSAGE=提交信息原文 [FILES=逗号分隔文件清单]
 context: fork
 disable-model-invocation: false
 allowed-tools: Bash(git status *) Bash(git add *) Bash(git commit *) Bash(git log *) Bash(git show *) Read
@@ -14,8 +14,11 @@ allowed-tools: Bash(git status *) Bash(git add *) Bash(git commit *) Bash(git lo
 
 | 参数 | 必填 | 说明 |
 | --- | --- | --- |
+| REPO_ROOT | 否 | 目标 git 仓库根目录。传入时所有 git 命令以 `cd <REPO_ROOT> &&` 开头（会话 cwd 不在仓库内时必须传） |
 | MESSAGE | 是 | 用户最终确认的 commit message 原文（多段用多个 `-m` 传递） |
 | FILES | 否 | 经用户确认需要暂存的文件清单（逗号分隔）；为空时沿用调用方已有的暂存区内容 |
+
+所有 git 命令以 `cd <REPO_ROOT> &&` 开头（未传 REPO_ROOT 时省略前缀，依赖会话 cwd 在仓库内）。
 
 ## 执行流程
 
