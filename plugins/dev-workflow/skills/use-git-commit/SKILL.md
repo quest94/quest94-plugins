@@ -36,6 +36,7 @@ allowed-tools: Bash(git status *) Bash(git diff HEAD *) Bash(git log *) Bash(git
 
 - `STATUS=NO_CHANGES` → 转达 check 附带的最近一条提交作为参考，**流程正常结束，不进入后续步骤**。
 - `STATUS=BLOCK` 且阻断项为未解决冲突 → 告知用户需先解决冲突，终止流程。
+- `STATUS=SPLIT_SUGGESTED` → 改动过大：check 已出检测结论与轻度审查、未执行深度审查，本步只转达规模提示，拆分或合并的判断不在本步决策，按第 3 步规模提示条目移交第 4 步按 message 结果处理。
 
 ### 第 3 步：报告处理与修复
 

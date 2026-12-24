@@ -5,7 +5,7 @@ when_to_use: 用户要求对未提交改动做提交前风险或敏感信息审�
 argument-hint: [REPO_ROOT=仓库根目录] [FILES=逗号分隔文件清单] [NO_SPLIT=1]
 context: fork
 disable-model-invocation: false
-allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git show *) Read
+allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Read
 ---
 
 ## 角色
@@ -20,13 +20,13 @@ allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git show
 | --- | --- | --- |
 | REPO_ROOT | 否 | 目标 git 仓库根目录。传入时所有 git 命令以 `cd <REPO_ROOT> &&` 开头（会话 cwd 不在仓库内时必须传） |
 | FILES | 否 | 逗号分隔的文件清单。传入时跳过规模门禁，审查收敛到该子集 |
-| NO_SPLIT | 否 | 用户已明确选择不拆分（合并为一次提交）时传入。跳过规模门禁，对全量 diff 做深审，结论注明「规模门禁已由用户显式豁免」 |
+| NO_SPLIT | 否 | 规模门禁的显式豁免标记：用户已明确选择不拆分（合并为一次提交），或规模提示回环判定内容单一无需拆分时传入。跳过规模门禁，对全量 diff 做深审，结论注明「规模门禁已由用户显式豁免」 |
 
 ## 审查流程
 
 ### 第 1 步：前置探测
 
-执行 `cd <REPO_ROOT> && git status --short` 取得改动快照（未传 REPO_ROOT 时省略前缀）：
+执行 `cd <REPO_ROOT> && git status --short` 取得改动快照（未传 REPO_ROOT 时省略整个 `cd <REPO_ROOT> && ` 前缀，依赖会话 cwd 在仓库内）：
 
 - 输出为空（无未暂存改动且无未跟踪文件）→ 输出 `STATUS: NO_CHANGES`，附最近一条提交（`git log -1 --oneline`，若可用）作为参考，本 Skill 结束。
 - 存在未解决冲突（`UU` / `AA` 等）→ 输出 `STATUS: BLOCK`，阻断项「存在未解决合并冲突，需先解决冲突」，本 Skill 结束。
@@ -34,7 +34,7 @@ allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git show
 
 ### 取数（自执行）
 
-所有 git 命令以 `cd <REPO_ROOT> &&` 开头（未传 REPO_ROOT 时省略前缀，依赖会话 cwd 在仓库内）：
+所有 git 命令以 `cd <REPO_ROOT> && ` 开头（未传 REPO_ROOT 时省略整个前缀，依赖会话 cwd 在仓库内）：
 
 - 执行 `git status` 取当前状态；
 - 执行 `git diff HEAD --stat` 取改动规模汇总（文件数 / 增删行数）。
@@ -44,19 +44,19 @@ allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git show
 - 本 Skill 全程只读。**严禁执行 `git add`、`git commit`、`git stash`、`git checkout` 等任何写操作**，即使用户在本轮直接要求暂存文件——把该请求原样回传给主流程处理。
 - 读取 `CLAUDE.md` 仅用于取规则，不修改、不新建。
 
-**范围规则**：传入 FILES 时，后续各步的审查范围收敛到清单内文件；未传时审查全部改动文件。第 2～4 步均据此执行，不再重复说明。
+**范围规则**：传入 FILES 时，后续各步的审查范围收敛到清单内文件；未传时审查全部改动文件。第 2～5 步均据此执行，不再重复说明。
 
 ### 第 2 步：状态检查
 
 分析 `git status`：
 
-- 清单内是否有未跟踪文件本该纳入本次提交（如新增源码、新增测试、新增配置项）？
-- 清单内是否混入了不该提交的文件（`.env`、`*.log`、`target/`、`build/`、`dist/`、`node_modules/`、`__pycache__/`、IDE 配置、本地覆盖配置）？
+- 待处理文件清单内是否有未跟踪文件本该纳入本次提交（如新增源码、新增测试、新增配置项）？
+- 待处理文件清单内是否混入了不该提交的文件（`.env`、`*.log`、`target/`、`build/`、`dist/`、`node_modules/`、`__pycache__/`、IDE 配置、本地覆盖配置）？
 - 当前分支是否为受保护分支（main / master / release/*）？如是，作为提示项写入结论。
 
 ### 第 3 步：轻度审查
 
-用检索命令对 diff 快速扫描（不逐文件阅读）：
+**范围收敛后，先 `git diff HEAD`（或 `git diff HEAD -- <清单内文件>`）取 diff 原文，在 diff 原文上快速扫描（不逐文件展开阅读）。本步只是快速扫描的取数方式，不改变第 5 步深度审查「逐文件取 diff」的粒度要求：**
 
 - **硬编码敏感信息**：密码、Token、AK/SK、私钥、内网 IP / 域名、测试账号。**命中即判阻断**。
 - **调试残留**：`console.log`、`print`、`debugger`、被注释掉的整块代码、TODO 占位实现。命中列入建议项。
@@ -65,7 +65,7 @@ allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git show
 
 先读 `git diff HEAD --stat` 的汇总行（文件数 / 增删行数），计算变更行总数 = 新增行 + 删除行。
 
-- 命中以下任一条件即判定「改动过大」：变更文件 > 15，或变更行 > 500。
+- 命中以下任一条件即判定「改动过大」：变更文件 > 15，或变更行总数 > 500。
 - 判定为过大时：输出 `STATUS: SPLIT_SUGGESTED` 并写明「改动规模过大，拆分方案由 /git-commit-message 生成；本 Skill 只出检测结论与轻度审查，不出方案、不做深度审查」，**流程结束，不执行第 5 步深度审查**。后续由主流程按用户选择重新触发——拆分则按拆分组传 `FILES` 逐组深度审查，合并则传 `NO_SPLIT` 对全量 diff 深度审查（结论注明「规模门禁已由用户显式豁免」）。
 - 改动规模正常时：第 5 步照常执行。
 

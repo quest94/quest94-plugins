@@ -18,7 +18,7 @@ allowed-tools: Bash(git status *) Bash(git add *) Bash(git commit *) Bash(git lo
 | MESSAGE | 是 | 用户最终确认的 commit message 原文（多段用多个 `-m` 传递） |
 | FILES | 否 | 经用户确认需要暂存的文件清单（逗号分隔）；为空时沿用调用方已有的暂存区内容 |
 
-所有 git 命令以 `cd <REPO_ROOT> &&` 开头（未传 REPO_ROOT 时省略前缀，依赖会话 cwd 在仓库内）。
+所有 git 命令以 `cd <REPO_ROOT> && ` 开头（未传 REPO_ROOT 时省略整个前缀，依赖会话 cwd 在仓库内）。
 
 ## 执行流程
 
