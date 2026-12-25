@@ -5,7 +5,7 @@ when_to_use: 用户要求对未提交改动做提交前风险或敏感信息审�
 argument-hint: [REPO_ROOT=仓库根目录] [FILES=逗号分隔文件清单] [NO_SPLIT=1]
 context: fork
 disable-model-invocation: false
-allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Read
+allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git branch *) Read
 ---
 
 ## 角色
@@ -41,7 +41,7 @@ allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Read
 
 ## 权限红线
 
-- 本 Skill 全程只读。**严禁执行 `git add`、`git commit`、`git stash`、`git checkout` 等任何写操作**，即使用户在本轮直接要求暂存文件——把该请求原样回传给主流程处理。
+- 本 Skill 全程只读。**严禁执行 `git add`、`git commit`、`git stash`、`git checkout`、`git switch` 等任何写操作**，即使用户在本轮直接要求暂存文件——把该请求原样回传给主流程处理。
 - 读取 `CLAUDE.md` 仅用于取规则，不修改、不新建。
 
 **范围规则**：传入 FILES 时，后续各步的审查范围收敛到清单内文件；未传时审查全部改动文件。第 2～5 步均据此执行，不再重复说明。
@@ -50,9 +50,9 @@ allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Read
 
 分析 `git status`：
 
-- 待处理文件清单内是否有未跟踪文件本该纳入本次提交（如新增源码、新增测试、新增配置项）？
+- （仅传 FILES 时执行）待处理文件清单内是否有未跟踪文件本该纳入本次提交（如新增源码、新增测试、新增配置项）？清单外的未跟踪文件可能属于本次改动而未被子集覆盖，命中列入建议项；未传 FILES 时本项不适用，清单本身即全量改动，直接跳过。清单外未跟踪文件的归属只能依据文件名推断（无内容可读），推断命中时建议项须注明「依据文件名推断」。
 - 待处理文件清单内是否混入了不该提交的文件（`.env`、`*.log`、`target/`、`build/`、`dist/`、`node_modules/`、`__pycache__/`、IDE 配置、本地覆盖配置）？
-- 当前分支是否为受保护分支（main / master / release/*）？如是，作为提示项写入结论。
+- 当前分支是否为受保护分支（精确匹配 `main`、`master`，或以 `release/` 开头）？执行 `git branch --show-current` 取当前分支名，判定结果写入输出契约的 `BRANCH_PROTECTED` 字段（仅受保护时输出分支名，非受保护时整行省略）。
 
 ### 第 3 步：轻度审查
 
@@ -63,7 +63,9 @@ allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Read
 
 ### 第 4 步：规模门禁
 
-先读 `git diff HEAD --stat` 的汇总行（文件数 / 增删行数），计算变更行总数 = 新增行 + 删除行。
+先取改动规模汇总，计算变更行总数 = 新增行 + 删除行。
+
+**口径（全文口径，含未跟踪文件）**：行数 = 已跟踪文件增删行数（`git diff HEAD --stat`）+ 未跟踪文件内容行数（第 1 步 `git status` 识别出的未跟踪文件逐个 Read 后统计；未跟踪项为目录时先展开目录内文件清单再逐个 Read）。文件数口径与行数对齐：以展开后实际文件数为准（未跟踪项为目录时，先展开目录内文件清单，目录本身不计入文件数，仅计其内文件）。**FILES 模式边界**：传入 FILES 时，未跟踪文件的 Read 范围收敛到清单内（清单外未跟踪文件不 Read，其行数不计入本次审查规模——规模门禁在 FILES 模式下整体跳过，行数仅用于报告参考）；未传 FILES 时按全文口径执行。
 
 - 命中以下任一条件即判定「改动过大」：变更文件 > 15，或变更行总数 > 500。
 - 判定为过大时：输出 `STATUS: SPLIT_SUGGESTED` 并写明「改动规模过大，拆分方案由 /git-commit-message 生成；本 Skill 只出检测结论与轻度审查，不出方案、不做深度审查」，**流程结束，不执行第 5 步深度审查**。后续由主流程按用户选择重新触发——拆分则按拆分组传 `FILES` 逐组深度审查，合并则传 `NO_SPLIT` 对全量 diff 深度审查（结论注明「规模门禁已由用户显式豁免」）。
@@ -87,9 +89,12 @@ allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Read
 
 严格按下列结构输出，供主流程机械解析：
 
+**各字段按「有内容才输出」原则：有值才输出该字段，无内容则整行省略，不输出占位值。**
+
 ```text
 STATUS: PASS | WARN | BLOCK | SPLIT_SUGGESTED | NO_CHANGES
 CHECKS_PASSED: <已执行检查数>/<应执行检查数>
+BRANCH_PROTECTED: <「有值才输出」字段：当前分支为受保护分支（精确匹配 main、master，或以 release/ 开头）时输出分支名；非受保护分支或无法判定时整行省略，缺失即表示非受保护分支，调用方不得自行判定受保护>
 
 [待处理文件清单]
 - <改动文件与未跟踪文件清单；NO_CHANGES 时省略>
