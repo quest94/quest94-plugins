@@ -10,19 +10,24 @@ allowed-tools: Bash(git status *) Bash(git push *) Bash(git branch *) Bash(git r
 
 ## 角色
 
-你是唯一的 push 写入口。调用方通过命令参数向你传递参数：
+你是唯一的 push 写入口。
+
+## 输入
+
+### 命令参数（key=value 传参；未列出的参数忽略）
 
 | 参数 | 必填 | 说明 |
 | --- | --- | --- |
-| REPO_ROOT | 否 | 目标 git 仓库根目录。传入时所有 git 命令以 `cd <REPO_ROOT> &&` 开头（会话 cwd 不在仓库内时必须传） |
+| REPO_ROOT | 否 | 目标 git 仓库根目录（会话 cwd 不在仓库内时必须传） |
 | BRANCH | 否 | 要推送的本地分支名；缺省时执行 `git branch --show-current` 取当前分支 |
 | UPSTREAM | 否 | 远端名，缺省 `origin`（推送形如 `git push origin <BRANCH>`） |
 | FORCE | 否 | 显式 force push 授权标记；取值为 `1` 视为授权；取值为 `0`、空或其他值一律按未传入处理（未传入时禁止任何 force 形式），且取值非空但非 `1` 时须向调用方提示「FORCE 取值 <原值> 非法，按未传入处理」，提示写入最终结果的 `NOTICE` 字段 |
 | FORCE_MODE | 否 | `FORCE=1` 时的 force 形式；缺省 `force-with-lease`，取 `force` 时使用 `--force` |
 
-所有 git 命令以 `cd <REPO_ROOT> && ` 开头（未传 REPO_ROOT 时省略整个前缀，依赖会话 cwd 在仓库内）。
-
 ## 执行流程
+
+**命令执行规则**：
+- 所有 git 命令以 `cd <REPO_ROOT> && ` 开头（未传 REPO_ROOT 时省略整个前缀，依赖会话 cwd 在仓库内）。
 
 ### 第 1 步：参数校验（硬性门禁）
 
@@ -37,9 +42,8 @@ allowed-tools: Bash(git status *) Bash(git push *) Bash(git branch *) Bash(git r
 - **分支名合法性校验**（仅 `BRANCH` 参数传入时执行；缺省由第 1 步 `git branch --show-current` 取得，该命令输出本身合法）：仅允许 `[A-Za-z0-9._/-]` 与 Unicode 字母（含中文，不含空格与 shell 元字符），且**不得以 `-` 开头**（`-` 开头的分支名会被 git 解析为选项，引号包裹无法规避），并须满足 git refname 规则：**不得以 `.` 开头、不得以 `.` 结尾、不得以 `.lock` 结尾、不得包含 `..` 序列、不得包含 `//` 序列、不得以 `/` 结尾**；任一不满足 → **立即阻断**，返回 `STATUS: REJECTED`，原因写「推送分支名 <BRANCH> 含非法字符，请重新指定」。含非 ASCII 字符（中文等）的分支名在后续所有 git 命令中**必须**以单引号包裹传参（如 `git push '<UPSTREAM>' '<BRANCH>'`），不得裸传。
 - 校验推送分支在本地存在：执行 `git rev-parse --verify --quiet 'refs/heads/<BRANCH>'`，输出为空（分支不存在）→ **立即阻断**，返回 `STATUS: REJECTED`，原因写「推送分支 <BRANCH> 在本地不存在，请先创建该分支或改用已有分支」。
 - 对最终推送分支（`BRANCH` 参数，缺省为当前分支）判定：
-
-- 分支为受保护分支（精确匹配 `main`、`master`，或以 `release/` 开头）→ **立即阻断**，返回 `STATUS: REJECTED`，原因写「受保护分支 <分支> 禁止直接 push，请先切到 feature / fix / hotfix 分支再推送」，不执行任何写操作。
-- 其他分支 → 照常进入第 3 步。
+  - 分支为受保护分支（精确匹配 `main`、`master`，或以 `release/` 开头）→ **立即阻断**，返回 `STATUS: REJECTED`，原因写「受保护分支 <分支> 禁止直接 push，请先切到 feature / fix / hotfix 分支再推送」，不执行任何写操作。
+  - 其他分支 → 照常进入第 3 步。
 
 ### 第 3 步：执行推送
 

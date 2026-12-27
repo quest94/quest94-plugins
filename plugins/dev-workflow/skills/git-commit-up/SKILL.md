@@ -1,27 +1,39 @@
 ---
 name: git-commit-up
-description: Git 提交执行器；获得授权后按传入的文件清单执行 git add，再执行 commit 并完成提交后校验，返回单行执行结果。执行 Git 写操作。
+description: Git 提交执行器；获得授权后按传入的文件清单执行 git add，再执行 commit 并完成提交后校验，返回结构化执行结果。执行 Git 写操作。
 when_to_use: 用户要求执行提交写操作（如"直接提交"、"执行这条 commit"）时使用；push、rebase、查历史等其他 git 操作不触发。项目内不包含 Git 仓库时不触发。
-argument-hint: [REPO_ROOT=仓库根目录] MESSAGE=提交信息原文 [FILES=逗号分隔文件清单] [BRANCH=显式分支名]
+argument-hint: [REPO_ROOT=仓库根目录] MESSAGE=提交信息原文 [BASE_HEAD=diff 基准锚点] [FILES=逗号分隔文件清单] [HUNKS=逗号分隔 hunk 行区间清单] [BRANCH=显式分支名]
 context: fork
 disable-model-invocation: false
-allowed-tools: Bash(git status *) Bash(git add *) Bash(git commit *) Bash(git log *) Bash(git show *) Bash(git branch *) Bash(git switch *) Bash(git show-ref *) Bash(git rev-parse *) Bash(git diff *) Bash(git restore *) Read
+allowed-tools: Bash(git status *) Bash(git add *) Bash(git commit *) Bash(git log *) Bash(git show *) Bash(git branch *) Bash(git switch *) Bash(git show-ref *) Bash(git rev-parse *) Bash(git diff *) Bash(git apply *) Bash(git restore *) Read
 ---
 
 ## 角色
 
-你是唯一的 git 写入口。调用方通过命令参数向你传递以下参数：
+你是唯一的 git 写入口。
+
+## 输入
+
+### 命令参数（key=value 传参；未列出的参数忽略）
 
 | 参数 | 必填 | 说明 |
 | --- | --- | --- |
-| REPO_ROOT | 否 | 目标 git 仓库根目录。传入时所有 git 命令以 `cd <REPO_ROOT> &&` 开头（会话 cwd 不在仓库内时必须传） |
+| REPO_ROOT | 否 | 目标 git 仓库根目录（会话 cwd 不在仓库内时必须传） |
+| BASE_HEAD | 否 | diff 基准 commit SHA。传入时 diff 命令以 `<BASE_HEAD>` 为基准；未传时 `<BASE_HEAD>` 替换为 HEAD（`git diff <BASE_HEAD>` → `git diff HEAD`） |
 | MESSAGE | 是 | 用户最终确认的 commit message 原文（多段用多个 `-m` 传递） |
 | FILES | 否 | 经用户确认需要暂存的文件清单（逗号分隔）；为空时沿用调用方已有的暂存区内容 |
+| HUNKS | 否 | 逗号分隔的 hunk 行区间清单，格式 `<file>:<start>-<end>`（行号以基准 diff 的 hunk 头 `@@` 行为准；基准为 `<BASE_HEAD>`，未传 `BASE_HEAD` 时为当前 HEAD）。**仅在传入 FILES 时有效，不独立存在；清单中的文件必须同时出现在 FILES 中**。仅跨多组文件出现在清单中，其余文件按整文件处理；非空时第 3 步暂存粒度按区间收敛 |
 | BRANCH | 受保护分支上提交时**必填** | 调用方推导的目标分支名。本 Skill 不做分支名推导：不传且当前分支为受保护分支（`main` / `master` / 以 `release/` 开头）→ REJECTED；传入后分支不存在则新建，已存在则切换 |
 
-所有 git 命令以 `cd <REPO_ROOT> && ` 开头（未传 REPO_ROOT 时省略整个前缀，依赖会话 cwd 在仓库内）。
+**参数格式**：
+- FILES 为逗号分隔字符串：按逗号切分为多个路径参数（路径可能含空格，切分后保留原样；路径含逗号的极端情况不成立，无需额外转义）一次性传入；
+- HUNKS 为逗号分隔字符串：按逗号切分为多个区间项，每项格式 `<file>:<start>-<end>`（`<file>` 为路径本身不含逗号；`<start>` 与 `<end>` 为旧文件行号）。
 
 ## 执行流程
+
+**命令执行规则**：
+- 所有 git 命令以 `cd <REPO_ROOT> && ` 开头（未传 REPO_ROOT 时省略整个前缀，依赖会话 cwd 在仓库内）；
+- 传入 `BASE_HEAD` 时 diff 命令以 `<BASE_HEAD>` 为基准；未传 `BASE_HEAD` 时 `<BASE_HEAD>` 替换为 HEAD（`git diff <BASE_HEAD>` → `git diff HEAD`，`git diff <BASE_HEAD> -- <file>` → `git diff HEAD -- <file>`）。
 
 ### 第 1 步：参数校验（硬性门禁）
 
@@ -60,12 +72,35 @@ allowed-tools: Bash(git status *) Bash(git add *) Bash(git commit *) Bash(git lo
 
 ### 第 3 步：暂存文件
 
-- `FILES` 非空时，逐个执行 `git add '<指定文件>'`（路径含空格等 shell 元字符时以单引号包裹；路径本身含单引号时按 shell 单引号包裹规则闭合重开（`'"'"'`）转义，不得裸传），一次一个路径，不使用通配符展开。
+- **`FILES` 为空时**：跳过本步全部内容，沿用调用方已有的暂存区内容（此时 `HUNKS` 一并忽略，不生效）。
+
+本步对暂存区有完全处置权——不符合本次目标状态的暂存内容先经「前置范围核验」移出，再按下方分流规则重新暂存；移出后改动保留在工作区，不 stash、不丢弃、不静默沿用。
+
+**前置范围核验**（暂存操作前执行，只校验并移出暂存区内不符合本次目标状态的内容）：
+
+- 执行 `git diff --cached --name-only` 取暂存区现有清单，与 `FILES` 清单比对——暂存区中不在 `FILES` 清单内的文件（调用方在调用前已暂存、本次未纳入）视为范围偏差，先逐个执行 `git restore --staged '<清单外文件>'` 移出（移出后改动保留在工作区），移出后重新执行 `git diff --cached --name-only` 确认一致；移出失败（如合并冲突状态无法移出）→ **立即阻断**，返回 `STATUS: REJECTED`，原因写「暂存区清单外文件 <文件列表> 移出失败，请手动处理后重新触发」，不执行任何写操作。
+- `HUNKS` 非空时跨组文件单独核验：比对口径为 `git diff --cached -- <file>` 取暂存内容，与「取 `git diff <BASE_HEAD> -- <file>` 按区间过滤后拼出的 patch」比对（hunk 头行区间一致且内容一致即通过）——暂存区已含该文件且暂存内容与该组 hunks 区间不一致（含整文件旧 hunk）→ 先 `git restore --staged '<file>'` 移出再重新暂存。
+- 移出动作与结果写入最终结果的 `NOTICE` 字段。
+
+**暂存操作**：
+
 - **绝对禁止** `git add .`、`git add -A`、`git add --all`、`git add *` 等全量暂存形式，即使文件清单很长。
-- `FILES` 为空时跳过本步，沿用调用方已有的暂存区内容。
-- `FILES` 非空时，**暂存区范围核验**（`git commit` 提交的是整个暂存区，调用方在调用前已暂存的其他文件会被一并带入）：暂存后执行 `git diff --cached --name-only` 取实际暂存清单，与 `FILES` 清单比对——实际暂存清单超出 `FILES` 清单的部分（调用方在调用前已暂存、本次未纳入 FILES 的文件）视为范围偏差，**自动移出**：逐个执行 `git restore --staged '<清单外文件>'` 将其移出暂存区（改动保留在工作区，不丢弃），移出后重新执行 `git diff --cached --name-only` 确认暂存区与 `FILES` 清单一致，一致 → 通过；移出失败（如合并冲突状态无法移出）→ **立即阻断**，返回 `STATUS: REJECTED`，原因写「暂存区清单外文件 <文件列表> 移出失败，请手动处理后重新触发」，不执行任何写操作；移出动作与结果写入最终结果的 `NOTICE` 字段。
-- 暂存后执行 `git status --porcelain`，确认清单中的文件已变为已暂存状态；若某文件未生效（被 `.gitignore` 忽略、路径不存在），记入结果的 `NOT_STAGED` 字段，不静默忽略。
+- `HUNKS` 为空时：逐个执行 `git add '<指定文件>'`（路径含空格等 shell 元字符时以单引号包裹；路径本身含单引号时按 shell 单引号包裹规则闭合重开（`'"'"'`）转义，不得裸传），一次一个路径，不使用通配符展开。
+- `HUNKS` 非空时按文件分流：
+  - 不在 `HUNKS` 清单中的文件 → 照常 `git add '<file>'`；
+  - 在 `HUNKS` 清单中的文件（跨多组文件）→ 取 `git diff <BASE_HEAD> -- <file>`，按其 hunk 头 `@@ -a,b +c,d @@`（b 缺省时按 1 计）覆盖的行区间与请求区间（`<file>:<start>-<end>`）求交集，**区间覆盖的 hunk 整块取入（含 U3 上下文）**，拼成 patch 后**以管道直接喂给** `git apply --cached --3way`（`git diff <BASE_HEAD> -- <file>` 输出经区间过滤后直接管道传入，不落盘中间 patch 文件）——`--3way` 容忍索引漂移（逐条提交时索引已含前序提交对同一文件的改动，patch 旧行号与上下文基于 `<BASE_HEAD>` 版本，与索引不一致时由三方合并自行对齐）；区间外 hunk 一律不取入。
+  - **过滤时须保留全部头部行**——`diff --git`、`index`、`--- a/<file>`、`+++ b/<file>` 四行均不得随 hunk 体丢弃，否则 `git apply` 无法识别目标文件（`--- a/` / `+++ b/` 位于 index 与 hunk 头之间，只截 hunk 体会被丢弃并报 corrupt patch）。
+  - **交集为空（该文件全部 hunk 均落在请求区间之外）时不得按整文件处理**——整文件暂存会把区间外改动一并带入本组提交，破坏跨组文件按区间收敛的提交粒度；**立即阻断**，返回 `STATUS: REJECTED`，`DETAIL` 写入「跨组文件 <file> 与请求区间无任何交集，按整文件处理会破坏区间收敛粒度，请核对 hunks 区间后重新触发」。
+  - apply 失败或留下冲突状态（索引 `UU`，工作区文件不受影响）→ **立即阻断**，返回 `STATUS: REJECTED`，`DETAIL` 填入 git 报错原文；清理冲突：执行 `git restore --staged '<file>'` 解除暂存区冲突状态（暂存区恢复为 HEAD 版本，工作区未提交改动不受影响），不得 stash 兜底，不得自动重试。
+- 暂存后执行 `git status --porcelain`，确认清单中的文件已变为已暂存状态（本核验仅适用于 apply 成功路径；apply 失败已立即阻断退出，不走到本核验）；若某文件未生效（被 `.gitignore` 忽略、路径不存在），记入结果的 `NOT_STAGED` 字段，不静默忽略。
 - 暂存后暂存区仍为空 → 返回 `STATUS: REJECTED`，原因「暂存区为空，提交将触发空提交」，**不尝试提交**。
+- **阻断时回滚本次暂存**：本步任何一条 REJECTED 分支（交集为空、apply 失败、移出失败等）返回前，先对本次已 `git add`（含 apply 成功）的全部文件执行 `git restore --staged '<file>'` 回滚暂存区（工作区改动不受影响），不留下半暂存状态；回滚失败时把失败文件写入 `DETAIL` 一并返回。
+
+**后置确认**（暂存后执行，确认兜底，只确认不移出）：
+
+- 执行 `git diff --cached --name-only` 取实际暂存清单，与 `FILES` 清单比对——实际暂存清单与 `FILES` 清单不一致（清单外文件残留或清单内文件缺失）→ **立即阻断**，返回 `STATUS: REJECTED`，原因写「暂存区与目标清单不一致：<偏差明细>，请手动处理后重新触发」，不执行任何写操作（移出动作已在「前置范围核验」完成，此处残留属异常，不得静默沿用）。
+- `HUNKS` 非空时跨组文件单独确认：比对口径为 `git diff --cached -- <file>` 取暂存内容，与按区间过滤后拼出的 patch 比对（hunk 头行区间一致且内容一致即通过）——不一致 → **立即阻断**，返回 `STATUS: REJECTED`，原因写「跨组文件 <file> 暂存内容与目标区间不一致，请手动处理后重新触发」。
+- 确认结论写入最终结果的 `NOTICE` 字段（不一致已阻断的情形除外）。
 
 ### 第 4 步：执行提交
 
@@ -89,7 +124,7 @@ allowed-tools: Bash(git status *) Bash(git add *) Bash(git commit *) Bash(git lo
 只返回一段结构化结果，供主流程直接转述，不回吐命令原始输出。**各字段按「有内容才输出」原则：有值才输出该字段，无内容则整行省略，不输出占位值。**
 
 ```
-NOTICE: <有前置提示（如暂存区范围核验自动移出清单外文件等）时输出，与 STATUS 无关；置于 STATUS 行之前>
+NOTICE: <有前置提示（如暂存区范围核验自动移出清单外文件、跨组文件移出过时 hunk 等）时输出，与 STATUS 无关；置于 STATUS 行之前>
 BRANCH_NOTE: <仅命中第 2 步分支保护门禁并实际执行新建/切换时输出，按实际动作取固定口径之一；置于 STATUS 行之前>
 STATUS: OK | FAILED | REJECTED
 COMMIT_HASH: <仅 STATUS=OK 时输出，短 hash>

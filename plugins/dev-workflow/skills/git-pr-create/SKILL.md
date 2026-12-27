@@ -18,15 +18,16 @@ allowed-tools: Bash(gh *) Bash(git status *) Bash(git branch *) Bash(git log *) 
 
 | 参数 | 必填 | 说明 |
 | --- | --- | --- |
-| REPO_ROOT | 否 | 目标 git 仓库根目录。传入时所有 git 命令以 `cd <REPO_ROOT> &&` 开头（会话 cwd 不在仓库内时必须传） |
+| REPO_ROOT | 否 | 目标 git 仓库根目录（会话 cwd 不在仓库内时必须传） |
 | BASE | 否 | 目标基础分支；缺省取仓库默认分支（`git symbolic-ref refs/remotes/origin/HEAD`，失败先探测其它远端的 `refs/remotes/<远端>/HEAD`，再回退 `git remote show '<首个远端>'`；解析口径见第 1 步） |
 | HEAD | 否 | 源分支；缺省取当前分支（`git branch --show-current`） |
 | TITLE | 否 | 调用方指定的 PR 标题原文；传入时跳过自动生成 |
 | BODY | 否 | 调用方指定的 PR 正文原文；传入时跳过自动生成 |
 
-所有 git 命令以 `cd <REPO_ROOT> && ` 开头（未传 REPO_ROOT 时省略整个前缀，依赖会话 cwd 在仓库内）。
-
 ## 执行流程
+
+**命令执行规则**：
+- 所有 git / gh 命令以 `cd <REPO_ROOT> && ` 开头（未传 REPO_ROOT 时省略整个前缀，依赖会话 cwd 在仓库内）。
 
 ### 第 1 步：环境与分支门禁（硬性）
 
