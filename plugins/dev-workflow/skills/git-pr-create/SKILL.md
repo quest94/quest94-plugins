@@ -47,12 +47,13 @@ allowed-tools: Bash(gh *) Bash(git status *) Bash(git branch *) Bash(git log *) 
 两者都未传入时，自动生成：
 
 1. **解析基础分支远端名**（`git merge-base` 与 `git fetch` 所用远端，不得硬编码 `origin`）：执行 `git config --get 'branch.<BASE>.remote'`（键名含非 ASCII 时按缺省 `origin` 处理，不得因此阻断），输出为空则取缺省 `origin`；解析结果记为 `<BASE远端>`。
-2. 执行 `git merge-base '<BASE远端>/<BASE>' '<HEAD>'` 取分叉点 commit；失败（远端缺失、基础分支未 fetch 等）→ 先执行 `git fetch '<BASE远端>' '<BASE>'` 后重试一次，仍失败 → **立即阻断**，返回 `STATUS: REJECTED`，`DETAIL` 写明报错原文并向调用方索要 `BASE` 或排查远端可达性，**不臆造分叉点**。
-3. 执行 `git log --format='%H%n%s%n%b%x00' '<merge-base>'..'<HEAD>'` 取区间内提交列表（**须取 body 原文**——BREAKING CHANGE footer 判定依赖 body 数据，仅 `--oneline` 的 subject 无 body，footer 判定不可达）；条目以空字节分隔（提交 hash / subject / body 三段），解析后按提交 hash 去重。
-4. **生成规则**：
+2. **刷新基础分支远端跟踪引用**：执行 `git fetch '<BASE远端>' '<BASE>'`（本地 remote-tracking 引用可能过期——远端已合并的旧 PR 提交会被旧引用排除在 merge-base 之外，导致区间内混入已落库提交；fetch 失败不阻断，继续按第 3 条执行）。
+3. 执行 `git merge-base '<BASE远端>/<BASE>' '<HEAD>'` 取分叉点 commit；失败（远端缺失、基础分支未 fetch 等）→ 先执行 `git fetch '<BASE远端>' '<BASE>'` 后重试一次，仍失败 → **立即阻断**，返回 `STATUS: REJECTED`，`DETAIL` 写明报错原文并向调用方索要 `BASE` 或排查远端可达性，**不臆造分叉点**。
+4. 执行 `git log --format='%H%n%s%n%b%x00' '<merge-base>'..'<HEAD>'` 取区间内提交列表（**须取 body 原文**——BREAKING CHANGE footer 判定依赖 body 数据，仅 `--oneline` 的 subject 无 body，footer 判定不可达）；条目以空字节分隔（提交 hash / subject / body 三段），解析后按提交 hash 去重。
+5. **生成规则**：
    - title：取区间内最相关的一条提交 subject，去除 Conventional Commits 前缀（`type(scope)?: `，带 scope 与无 scope 两种形式均去除，含破坏性变更 `!` 形式如 `feat(api)!: `），≤ 50 字（按 Unicode 字符数计，非字节数——中文 subject 按 UTF-8 字节数计会相差约 3 倍）；去前缀后超 50 字时截断至 ≤ 50 字——**截断口径分文本类型**：含空格的西文文本按完整词边界截断（不得在词中间截断导致语义破碎）；无空格分词的 CJK 文本（中文、日文等）无词边界可判，按字符位置截断至 ≤ 50 字；混合文本按西文词边界截断、CJK 字符视为完整单元；截断时保留原 subject 的核心语义。相关性按固定优先级排序取第一条命中：**「BREAKING CHANGE 标记的提交」判定口径为 subject 含破坏性前缀 `!`（如 `feat(api)!: `）或 body 含 `BREAKING CHANGE` / `BREAKING-CHANGE` footer 任一命中**（两种形式任取其一即视为破坏性提交，优先级最高）** > `feat` > `fix` > 其余类型（refactor / chore / docs / test / build / ci / style 按此序）；同优先级多条时取区间内时间最新的那条；同一条提交同时命中多档时按最高档取。「其余类型」段内先按类型序（refactor > chore > docs > test > build > ci > style）取第一条命中，同类型多条时再取区间内时间最新的那条。区间内无提交（空区间）→ **立即阻断**，返回 `STATUS: REJECTED`，原因写「源分支相对 <BASE> 无提交差异，无法创建 PR」。
    - body：`## 变更内容` 段落逐条列出区间内各提交（编号 + subject 原文）；区间内提交 > 10 条时按类型压缩归类（feat / fix / chore 等各一段），不逐条堆砌（阈值 10 条为默认经验值，调用方可显式要求更低阈值时从其要求）。
-5. 生成结果必须展示给调用方确认，确认前**不得**调用 `gh pr create`。
+6. 生成结果必须展示给调用方确认，确认前**不得**调用 `gh pr create`。
 
 ### 第 3 步：创建 PR
 
