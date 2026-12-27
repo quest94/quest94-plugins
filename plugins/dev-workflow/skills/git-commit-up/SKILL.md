@@ -23,7 +23,7 @@ allowed-tools: Bash(git status *) Bash(git add *) Bash(git commit *) Bash(git lo
 | MESSAGE | 是 | 用户最终确认的 commit message 原文（多段用多个 `-m` 传递） |
 | FILES | 否 | 经用户确认需要暂存的文件清单（逗号分隔）；为空时沿用调用方已有的暂存区内容 |
 | HUNKS | 否 | 逗号分隔的 hunk 行区间清单，格式 `<file>:<start>-<end>`（行号以基准 diff 的 hunk 头 `@@` 行为准；基准为 `<BASE_HEAD>`，未传 `BASE_HEAD` 时为当前 HEAD）。**仅在传入 FILES 时有效，不独立存在；清单中的文件必须同时出现在 FILES 中**。仅跨多组文件出现在清单中，其余文件按整文件处理；非空时第 3 步暂存粒度按区间收敛 |
-| BRANCH | 受保护分支上提交时**必填** | 调用方推导的目标分支名。本 Skill 不做分支名推导：不传且当前分支为受保护分支（`main` / `master` / 以 `release/` 开头）→ REJECTED；传入后分支不存在则新建，已存在则切换 |
+| BRANCH | 否 | 调用方推导并经用户确认的目标分支名；受保护分支上提交时必填。本 Skill 不做分支名推导：不传且当前分支为受保护分支（`main` / `master` / 以 `release/` 开头）→ REJECTED；传入后分支不存在则新建，已存在则切换 |
 
 **参数格式**：
 - FILES 为逗号分隔字符串：按逗号切分为多个路径参数（路径可能含空格，切分后保留原样；路径含逗号的极端情况不成立，无需额外转义）一次性传入；

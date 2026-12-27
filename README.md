@@ -12,7 +12,7 @@ plugins/
 │       ├── code-review/         代码审查：定位真实缺陷与风险，不纠结风格
 │       ├── git-commit-check/    提交前只读审查：风险、敏感信息与潜在 bug
 │       ├── git-commit-message/  提交信息生成：Conventional Commits 文本
-│       ├── git-commit-up/       提交执行：git add + commit 落库与校验，受保护分支拦截；分支切换仅在 BRANCH_PROTECTED 有值且经用户确认后执行
+│       ├── git-commit-up/       提交执行：git add + commit 落库与校验，受保护分支拦截；分支名经用户确认后执行
 │       ├── git-pr-create/       PR 创建：提交区间自动生成 title/body，gh 落库
 │       ├── git-push-up/         push 执行：受保护分支拦截，force 需显式授权
 │       ├── use-git-commit/      提交流程总调度：串联审查、生成与执行
@@ -42,7 +42,7 @@ claude plugin marketplace update quest94-plugins
 
 ### dev-workflow
 
-日常开发工作流，包含提交前审查、提交信息生成、提交执行、push 与 PR 创建，以及把提交与推送串起来的提交流程调度。分支切换仅在 BRANCH_PROTECTED 有值且经用户确认后执行。
+日常开发工作流，包含提交前审查、提交信息生成、提交执行、push 与 PR 创建，以及把提交与推送串起来的提交流程调度。分支名经用户确认后执行。
 
 Skill 细节以各 `SKILL.md` 为准；提交信息生成与执行遵循 [Conventional Commits 1.0.0](plugins/dev-workflow/skills/references/conventional-commits-1.0.0.md) 规范。
 
