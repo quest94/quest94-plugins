@@ -40,7 +40,7 @@ fragments/project/lib/parse.sh   → <项目根>/.claude/statusline/lib/parse.sh
 fragments/user/index.sh          → ~/.claude/statusline/index.sh
 ```
 
-收录新内容：人工按上述规则在 `fragments/` 下新增或编辑文件。本 Skill 不收录、不改 fragments。
+收录新内容：人工按上述规则在 `fragments/` 下新增或编辑文件。本 Skill 不收录、不改 fragments。收录流程：人工编辑 fragments/ 后执行 `/docs-sync:statusline-sync` 完成同步。
 
 **目录规则**：目标目录不存在时，创建完整目录结构（含 `lib/` 等子目录）后逐文件写入；目标目录存在时，仅写入缺失文件，不动既有文件。
 

@@ -22,11 +22,11 @@ plugins/
 │   └── skills/
 │       ├── assumption-registry-build/  假设登记表构建：隐性假设显式化
 │       └── use-cross-validation/       7 阶段交叉验证工作流
-└── docs-sync/                    文档同步 Skill 合集
+└── docs-sync/                    文档同步 Skill 合集（CLAUDE.md、output-style、statusline 收录与按作用域同步）
     └── skills/
-        ├── claude-md-merge/     CLAUDE.md 内容合并器（收录内容见 fragments/，人工维护）
-        ├── output-style-sync/   output-style 内容同步器（收录内容见 fragments/，人工维护）
-        └── statusline-sync/     statusline 脚本同步器（收录内容见 fragments/，人工维护）
+        ├── claude-md-merge/     CLAUDE.md 内容同步（CLAUDE.md 收录与按作用域同步）
+        ├── output-style-sync/   output-style 内容同步（output-style 收录与按作用域同步）
+        └── statusline-sync/     statusline 脚本同步（statusline 收录、接线与验证）
 ```
 
 ## 安装
@@ -52,39 +52,9 @@ Cross-verified Feature Development（交叉验证功能开发）工作流 Skill 
 
 ### docs-sync
 
-文档同步 Skill 合集。收录各级 CLAUDE.md 内容（人工维护于 `fragments/` 目录），按作用域同步到目标仓库：
+文档同步 Skill 合集：把收录的文档内容按作用域同步到目标仓库——各级 CLAUDE.md、output-style 文件、statusline 脚本收集。收录内容由人工维护于各 skill 的 `fragments/` 目录；各 skill 只读收录、按作用域合并同步（无冲突差异两边都保留，仅冲突部分两步询问由用户选择），仅用户手动调用，模型不自动触发。
 
-- `fragments/project/<相对路径>/CLAUDE.md` → 项目根下对应路径；
-- `fragments/user/CLAUDE.md` → `~/.claude/CLAUDE.md`；
-- 目标不存在则写入全文，一致则跳过，不一致自动综合合并（无冲突差异两边都保留），仅冲突部分两步询问由用户选择（全部以收录覆盖冲突 / 逐项选择）；
-- 目标目录不存在时跳过，不新建目录；
-- 仅用户手动调用（`disable-model-invocation: true`），模型不自动触发。
-
-收录流程：人工在 `fragments/` 下新增或编辑文件后，执行 `/docs-sync:claude-md-merge` 完成同步。
-
-### docs-sync 的 output-style 同步
-
-收录各级 output-style 文件（人工维护于 `skills/output-style-sync/fragments/` 目录），按作用域同步：
-
-- `fragments/project/<name>.md` → `<项目根>/.claude/output-styles/<name>.md`；
-- `fragments/user/<name>.md` → `~/.claude/output-styles/<name>.md`；
-- 目标不存在则写入全文，一致则跳过，不一致自动综合合并（无冲突差异两边都保留），仅冲突部分两步询问由用户选择（全部以收录覆盖冲突 / 逐项选择）；
-- 仅用户手动调用（`disable-model-invocation: true`），模型不自动触发。
-
-收录流程：人工在 `fragments/` 下新增或编辑文件后，执行 `/docs-sync:output-style-sync` 完成同步。
-
-### docs-sync 的 statusline 同步
-
-收录各级 statusline 脚本集合（人工维护于 `skills/statusline-sync/fragments/` 目录），按作用域同步：
-
-- `fragments/project/` → `<项目根>/.claude/statusline/`（入口脚本固定 `index.sh` + `lib/` 等模块结构原样保留）；
-- `fragments/user/` → `~/.claude/statusline/`；
-- 目标文件不存在则写入，一致则跳过，不一致自动综合合并（无冲突差异两边都保留），仅冲突部分两步询问由用户选择（全部以收录覆盖冲突 / 逐项选择），覆盖前备份；
-- 同步后接线 settings.json：未配置 `statusLine` 字段则写入（type 为 command，command 指向 index.sh）；已配置则与收录 index.sh 同样按合并/冲突语义处理，type 非 command 时阻断；
-- 接线后用样例 stdin JSON 实际执行验证，验证失败回滚并报告；
-- 仅用户手动调用（`disable-model-invocation: true`），模型不自动触发。
-
-收录流程：人工在 `fragments/` 下新增或编辑文件后，执行 `/docs-sync:statusline-sync` 完成同步。
+三个 skill 的作用域映射、同步语义与执行细节以对应 `SKILL.md` 为准。
 
 ## 维护约定
 
