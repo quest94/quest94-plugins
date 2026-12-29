@@ -30,7 +30,7 @@ fragments/project/packages/api/CLAUDE.md → <项目根>/packages/api/CLAUDE.md
 fragments/user/CLAUDE.md                 → ~/.claude/CLAUDE.md
 ```
 
-收录新内容：人工按上述规则在 `fragments/` 下新增或编辑文件。本 Skill 不收录、不改 fragments。
+收录新内容：人工按上述规则在 `fragments/` 下新增或编辑文件。本 Skill 不收录、不改 fragments。收录流程：人工编辑 fragments/ 后执行 `/docs-sync:claude-md-merge` 完成同步。
 
 **目录规则**：项目内目标目录不存在时，该作用域直接跳过，不新建目录；目录存在但目标 CLAUDE.md 不存在时，直接写入收录内容作为全文。
 

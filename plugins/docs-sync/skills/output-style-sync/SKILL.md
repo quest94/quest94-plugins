@@ -32,7 +32,7 @@ fragments/project/简洁中文.md → <项目根>/.claude/output-styles/简洁�
 fragments/user/简洁中文.md   → ~/.claude/output-styles/简洁中文.md
 ```
 
-收录新内容：人工按上述规则在 `fragments/` 下新增或编辑文件。本 Skill 不收录、不改 fragments。
+收录新内容：人工按上述规则在 `fragments/` 下新增或编辑文件。本 Skill 不收录、不改 fragments。收录流程：人工编辑 fragments/ 后执行 `/docs-sync:output-style-sync` 完成同步。
 
 **目录规则**：目标目录不存在时，该作用域直接跳过，不新建目录；目录存在但目标文件不存在时，直接写入收录内容作为全文。
 
