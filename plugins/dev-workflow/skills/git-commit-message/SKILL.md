@@ -25,7 +25,7 @@ allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Read
 | FILES | 否 | 逗号分隔的文件清单（用户已确认的最终文件集合）。传入时分析范围收敛到清单内文件 |
 | HUNKS | 否 | 逗号分隔的 hunk 行区间清单，格式 `<file>:<start>-<end>`（行号以基准 diff 的 hunk 头 `@@` 行为准；基准为 `<BASE_HEAD>`，未传 `BASE_HEAD` 时为当前 HEAD）。传入时分析范围进一步收敛到区间内变更。**仅在传入 FILES 时有效，不独立存在；清单中的文件必须同时出现在 FILES 中**。清单中仅列跨多组文件的区间，其余文件按整文件处理 |
 | MERGE | 否 | 传入时不拆分，直接按「不拆分时的合成规则」生成单条 message |
-| SPLIT | 否 | 传入时第 2 步倾向拆分：同类小改动场景升为应当拆分（不传 SPLIT 时为倾向拆分）；拆分原则与分组细则中的合并建议不因 SPLIT 传入而豁免，仍可能返回不拆分，并按输出契约附 `[SPLIT_DECLINED: ...]` 前缀行写明无法拆分的理由（判断依据见第 2 步）；与 `MERGE` 同传时以 `MERGE` 为准（合成优先于拆分） |
+| SPLIT | 否 | 传入时第 2 步倾向拆分：同类小改动场景升为应当拆分（不传 SPLIT 时为倾向拆分）；拆分原则与分组细则中的合并建议不因 SPLIT 传入而豁免，仍可能返回不拆分，并按输出契约附 `[SPLIT_DECLINED: ...]` 尾随行写明无法拆分的理由（判断依据见第 2 步）；与 `MERGE` 同传时以 `MERGE` 为准（合成优先于拆分） |
 
 **参数格式**：
 - FILES 为逗号分隔字符串：按逗号切分为多个路径参数（路径可能含空格，切分后保留原样；路径含逗号的极端情况不成立，无需额外转义）一次性传入；
@@ -107,7 +107,7 @@ allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Read
 
 **SPLIT 传入时**：倾向拆分增强生效，但分组细则中的合并建议不因 SPLIT 传入而豁免。
 
-**两条兜底的退回出口**（两种情形均不拆分，进入第 3 步生成单条 message，并必须按输出契约附 `[SPLIT_DECLINED: ...]` 前缀行写明退回理由，无论是否传入了 `SPLIT`）：
+**两条兜底的退回出口**（两种情形均不拆分，进入第 3 步生成单条 message，并必须按输出契约附 `[SPLIT_DECLINED: ...]` 尾随行写明退回理由，无论是否传入了 `SPLIT`）：
 
 - 传入 `SPLIT` 却无法满足拆分原则（拆分会破坏独立可编译或测试耦合）；
 - 分组后仍无法满足独立可编译（前一条的分组失败情形）。
@@ -120,7 +120,7 @@ allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Read
 
 生成符合 Conventional Commits 1.0.0 规范的 commit message。规范原文见：[references/conventional-commits-1.0.0.md](../references/conventional-commits-1.0.0.md)（约定式提交 1.0.0）。
 
-不需要拆分时，单条按下列格式生成。凡经 2.3 退回出口退回的（无论是否传入了 `SPLIT`），在 `[Commit Message]` 前按输出契约附 `[SPLIT_DECLINED: ...]` 前缀行。
+不需要拆分时，单条按下列格式生成。凡经 2.3 退回出口退回的（无论是否传入了 `SPLIT`），在 message 文本之后按输出契约附 `[SPLIT_DECLINED: ...]` 尾随行。
 
 #### 不拆分时的合成规则
 
@@ -128,7 +128,7 @@ allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Read
 
 - subject 取该范围改动占比最大 / 最核心的目的；type 按该 subject 目的判定，其余目的仅作 body 描述，不参与 type 判定；
 - 其余各目的逐条并入 body，一段一个目的，不写「改了哪个文件」；
-- 不拆分、不输出 `[拆分建议]`，只输出 `[Commit Message]` 段与 `[FILES]` 段。
+- 不拆分、不输出 `[拆分建议]`，只输出 `[Commit Message]` 段与 `files:` 行。
 
 #### 格式硬规则（规范 MUST 项）
 
@@ -161,19 +161,23 @@ feat(auth): 新增了 JWT 认证中间件
 
 ## 输出契约
 
-严格按下列结构输出，供主流程机械解析。不拆分时只输出第一种；拆分时只输出第二种，不要同时输出两段。
+严格按下列结构输出，供主流程机械解析。不拆分时只输出第一种；拆分时只输出第二种，不要同时输出两段。两种输出以段标记区分——不拆分为 `[Commit Message]` 段，拆分为 `[拆分建议]` 段。
 
 ### 不拆分
 
 ```text
-[SPLIT_DECLINED: <本应倾向或应当拆分却无法拆分；无此类情形时整行省略>]
 [Commit Message]
 <最终生成的 commit message 文本>
-[FILES]
-<本次分析的文件清单，逗号分隔>
+[SPLIT_DECLINED: <本应倾向或应当拆分却无法拆分；无此类情形时整行省略>]
+files: <本次分析的文件清单，逗号分隔>
 ```
 
-`[SPLIT_DECLINED: <...>]` 为**段外前缀行**：凡存在不拆分理由时输出（传入 `SPLIT` 却无法拆分，或经 2.3 兜底退回出口退回），位于 `[Commit Message]` 标记行之前、消息文本之前；无此类情形时整行省略。主流程解析 `[Commit Message]` 段时以标记行后的第一行为 message 首行，`[SPLIT_DECLINED]` 行**不得**计入 message。`[FILES]` 段为本次分析的文件清单（未传 `FILES` 时为 `git status` 识别的全部待提交文件，传入 `FILES` 时按第 1 步 `git status` 结果补标），逗号分隔，与 message 同一产物交付；每项标注暂存状态（已暂存 / 未暂存 / 未跟踪，按第 1 步 `git status` 结果补标；标注仅为展示口径，交付的路径原文不含标注）。
+`[SPLIT_DECLINED: <...>]` 为**段外尾随行**：凡存在不拆分理由时输出（传入 `SPLIT` 却无法拆分，或经 2.3 兜底退回出口退回），位于 message 文本之后、`files:` 行之前；无此类情形时整行省略。
+
+`files:` 行为本次分析的文件清单，按下列口径：
+
+- **来源**：未传 `FILES` 时为 `git status` 识别的全部待提交文件，传入 `FILES` 时按第 1 步 `git status` 结果补标；逗号分隔，与 message 同一产物交付；
+- **暂存状态**：每项标注暂存状态（已暂存 / 未暂存 / 未跟踪，按第 1 步 `git status` 结果补标）；标注仅为展示口径，交付的路径原文不含标注。
 
 ### 拆分
 
