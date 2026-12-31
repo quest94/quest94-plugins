@@ -12,12 +12,23 @@ allowed-tools: AskUserQuestion Read Write Edit Bash(ls *) Bash(test -d *) Bash(c
 
 你是 statusline 脚本同步器。插件内 `fragments/` 目录收录了 statusline 脚本集合（人工维护），你的职责是把收录内容按作用域同步到目标 statusline 目录，并接线 settings.json 使脚本生效，最后验证脚本可执行。
 
-**同步语义**（脚本文件）：逐文件映射比对——目标文件不存在 → 写入收录内容（全文）；目标文件存在且内容一致 → 跳过；目标文件存在且内容不一致 → **自动综合合并**：不冲突的差异部分两边都保留（收录改动并入，目标独有保留），仅冲突部分（同一段代码两边都改、逻辑矛盾）两步询问由用户选择（全部以收录覆盖冲突部分 / 逐项选择），冲突未选前不写入；冲突为空时直接完成，无需询问。**脚本合并须整体语义合并**：先完整读懂两边脚本（函数逻辑、变量名与引用、source 依赖顺序），再产出语义连贯的合并版，禁止文本拼接式合并（拼接会产出函数断裂、引用悬空、顺序错乱的坏脚本）。
+**同步语义**（脚本文件）：
+- **逐文件映射比对**：
+  - 目标文件不存在 → 写入收录内容（全文）；
+  - 目标文件存在且内容一致 → 跳过；
+  - 目标文件存在且内容不一致 → **自动综合合并**：
+    - 不冲突差异部分两边都保留（收录改动并入，目标独有保留）；
+    - 仅冲突部分（同一段代码两边都改、逻辑矛盾）两步询问由用户选择（全部以收录覆盖冲突部分 / 逐项选择），冲突未选前不写入；
+    - 冲突为空时直接完成，无需询问。
+- **脚本合并须整体语义合并**：先完整读懂两边脚本（函数逻辑、变量名与引用、source 依赖顺序），再产出语义连贯的合并版，禁止文本拼接式合并（拼接会产出函数断裂、引用悬空、顺序错乱的坏脚本）。
 
 **接线语义**（settings.json）：对每个作用域，检查该作用域自己的 settings.json 的 `statusLine` 字段：
 
 - **未配置** → 修改该 settings.json，将 `statusLine` 配置为收录的 index.sh（`type: "command"`、`command` 指向目标 index.sh 路径，Windows 路径用正斜杠）；
-- **已配置且 `type` 为 `"command"`** → 读取 `statusLine.command` 指向的脚本文件，与收录 index.sh 比对：内容一致 → 跳过；内容不一致 → 同样按「自动综合合并，冲突两步询问」处理（由用户决定冲突部分以收录覆盖）；command 指向的文件可能不在目标 statusline 目录内，属本 skill 明确授权的比对与（用户选择覆盖后的）写入例外；
+- **已配置且 `type` 为 `"command"`** → 读取 `statusLine.command` 指向的脚本文件，与收录 index.sh 比对：
+  - 内容一致 → 跳过；
+  - 内容不一致 → 同样按「自动综合合并，冲突两步询问」处理（由用户决定冲突部分以收录覆盖）；
+  - command 指向的文件可能不在目标 statusline 目录内，属本 skill 明确授权的比对与（用户选择覆盖后的）写入例外；
 - **已配置且 `type` 不是 `"command"`** → **阻断**：输出提示「statusLine.type 为 <值>，非 command 类型，无法接线」，该作用域不执行任何写入。
 
 **注意**：`statusLine` 字段的其余属性（padding、refreshInterval 等）不在收录范围，不动既有值。
@@ -62,8 +73,14 @@ fragments/user/index.sh          → ~/.claude/statusline/index.sh
 对每个待同步作用域：
 
 1. 逐文件比对收录内容与目标 statusline 目录（若存在）：汇总收录文件数、目标已存在数、内容一致数、内容不一致清单；
-2. 读取该作用域自己的 settings.json（user 作用域查 `~/.claude/settings.json`，project 作用域查 `<项目根>/.claude/settings.json`，项目根为当前工作目录），判定 `statusLine` 是否已配置及 `type` 值，并读取 command 指向的脚本（若已配置且 type 为 command）；
-3. 展示汇总（作用域、脚本同步计划：写入 / 跳过 / 合并清单 / 冲突清单；settings 接线计划：未配置 → 将写入 statusLine 字段；已配置 → command 指向的文件与收录 index.sh 一致则跳过，不一致则按合并/冲突处理；type 非 command → 阻断提示），内容不一致时附分析清单（不冲突差异一行：`<文件> | 位置: <函数/段> | 分析: 收录改动 <X> 与目标改动 <Y> 不冲突，两边保留`；冲突一行：`<文件> | 位置: <函数/段> | 分析: 收录为 <X> / 目标为 <Y>`），说明按「不冲突自动合并，冲突两步询问由用户选择」语义同步。用户确认后才进入第 3 步；未确认不执行任何写入。
+2. 读取该作用域自己的 settings.json（user 作用域查 `~/.claude/settings.json`，project 作用域查 `<项目根>/.claude/settings.json`，项目根为当前工作目录），判定 `statusLine` 是否已配置及 `type` 值，并读取 command 指向的脚本（若已配置且 type 为 command）；读取失败或 command 指向的文件不存在时按下列分支处理：
+   - **settings.json 读取失败** → 记入报告，该作用域 settings 接线标记 FAILED（如实报告，不执行写入）；
+   - **已配置且 type 为 command 但 command 指向的文件不存在** → 记入报告，该作用域标记 BLOCKED；
+3. 展示汇总（作用域、脚本同步计划：写入 / 跳过 / 合并清单 / 冲突清单；settings 接线计划：未配置 → 将写入 statusLine 字段；已配置 → command 指向的文件与收录 index.sh 一致则跳过，不一致则按合并/冲突处理；type 非 command → 阻断提示），内容不一致时附分析清单：
+   - 不冲突差异一行：`<文件> | 位置: <函数/段> | 分析: 收录改动 <X> 与目标改动 <Y> 不冲突，两边保留`；
+   - 冲突一行：`<文件> | 位置: <函数/段> | 分析: 收录为 <X> / 目标为 <Y>`；
+   - 说明按「不冲突自动合并，冲突两步询问由用户选择」语义同步；
+   - 用户确认后才进入第 3 步；未确认不执行任何写入。
 
 ### 第 3 步：执行同步
 
@@ -86,16 +103,27 @@ fragments/user/index.sh          → ~/.claude/statusline/index.sh
 
 1. settings.json 不存在 → 创建该文件，仅写入 `statusLine` 字段；
 2. settings.json 存在但无 `statusLine` 字段 → 追加该字段（`type: "command"`、`command` 指向目标 index.sh 路径，Windows 路径用正斜杠），其余字段不动；
-3. `statusLine` 已配置且 `type` 为 `"command"` → 比对 command 指向的脚本与收录 index.sh：一致 → 跳过；不一致 → 同样按「自动综合合并，冲突两步询问」处理；其余脚本文件（lib/ 等）仍按上述脚本文件规则处理。
+3. `statusLine` 已配置且 `type` 不是 `"command"` → **阻断**：不执行写入，该作用域标记 BLOCKED；
+4. `statusLine` 已配置且 `type` 为 `"command"` → 比对 command 指向的脚本与收录 index.sh：
+   - 一致 → 跳过；
+   - 不一致 → 同样按「自动综合合并，冲突两步询问」处理；
+   - 其余脚本文件（lib/ 等）仍按上述脚本文件规则处理。
 
 ### 第 4 步：验证
 
-对接线后的 command 用样例 stdin JSON 实际执行一次，验证脚本可运行：
+对每个作用域按 STATUS 状态分流验证：
+
+- **BLOCKED**（type 非 command，阻断未接线）、**FAILED**（settings.json 读取失败，未接线）与 **REPORTED**（冲突部分未写入，仅不冲突部分已自动合并）作用域 → 跳过验证，如实标记状态返回；
+- 其余作用域对接线后的 command 用样例 stdin JSON 实际执行一次，验证脚本可运行：
 
 - 先语法检查：`bash -n <command 指向的脚本>`，语法错误即失败；
 - 再实际执行：样例输入 `{"model": {"display_name": "Test"}, "workspace": {"current_dir": "/tmp"}, "transcript_path": ""}`；
 - 判定：语法检查通过、退出码 0 且 stdout 非空 → 验证通过；
-- 验证失败 → **回滚**：恢复备份的脚本文件，移除本次追加的 `statusLine` 字段（未配置时创建的 settings.json 一并删除），报告失败原因与 command 原始输出；验证结果如实报告，不得伪造成功。
+- 验证失败 → **回滚**：
+  - 恢复备份的脚本文件；
+  - 移除本次追加的 `statusLine` 字段（未配置时创建的 settings.json 一并删除）；
+  - 报告失败原因与 command 原始输出；
+  - 验证结果如实报告，不得伪造成功。
 
 ### 第 5 步：返回结果
 
@@ -106,7 +134,7 @@ SCOPE: <作用域> | STATUS: SYNCED | SKIPPED | BLOCKED | FAILED | REPORTED
 SUMMARY: <作用域数> 个收录，<同步数> 个同步，<跳过数> 个跳过，<报告数> 个冲突待用户选择，<验证通过数> 个验证通过
 ```
 
-`BLOCKED` 表示 type 非 command 阻断；`FAILED` 表示验证失败已回滚；`REPORTED` 表示存在冲突部分、不冲突部分已自动合并，冲突待用户选择。
+`BLOCKED` 表示 type 非 command 阻断或 command 指向的文件不存在；`FAILED` 表示 settings.json 读取失败或验证失败已回滚；`REPORTED` 表示存在冲突部分、不冲突部分已自动合并，冲突待用户选择。
 
 ## 约束
 
