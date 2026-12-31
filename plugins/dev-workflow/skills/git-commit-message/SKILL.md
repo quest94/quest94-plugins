@@ -58,6 +58,8 @@ allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Read
 - 传入 `FILES` 时：执行 `git status` 与 `git diff <BASE_HEAD> -- <清单内文件>`，只取清单内文件的 diff，一条命令取全部清单内文件的 diff，不逐文件执行；**传入 HUNKS 时对在 HUNKS 清单中的文件按其区间过滤 diff**（截取口径见「范围规则」），不在 HUNKS 清单中的文件取整文件 diff。清单内的未跟踪文件（`git status` 中以 `??` 标记且路径在清单内）用 Read 读取其内容一并纳入分析范围（已跟踪文件取 diff，未跟踪文件取 Read 内容；未跟踪项为目录时先展开目录内文件清单再逐个 Read，沿用「规模口径」的未跟踪项处理）；清单外的未跟踪文件不纳入分析。
 - 未传 `FILES` 时：执行 `git status` 与 `git diff <BASE_HEAD>`，取全量 diff。`git status` 中的未跟踪文件用 Read 读取其内容，一并纳入分析范围。
 
+**HUNKS 材料硬约束（防全量 diff 惯性）**：传入 HUNKS 时，区间过滤后的 diff 是唯一合法分析材料——生成 message 前逐项核对：message 中描述的函数、行为、文件改动必须能在过滤后 diff 中找到依据；引用过滤后 diff 中不存在的函数 / 行为（如区间外另一组的导出函数）即材料污染，须丢弃重写，不得凭全量 diff 惯性写 message。核对不通过时先重新过滤 diff 再生成，不得带污染材料直接产出。
+
 基于执行结果理解本次改动的核心目的：
 
 - 识别改动的类型（新功能、修复、重构等）。
